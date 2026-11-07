@@ -1,0 +1,282 @@
+using Unity.XR.CoreUtils;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.InputSystem;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Gravity;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Jump;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
+
+/// <summary>
+/// Breaststroke-style swimming for an XRI 3 XR Origin.
+/// While the body is inside the "Water" volume, hold the grip buttons and
+/// pull/sweep your controllers: the rig is pushed opposite to your hand motion
+/// (like pushing water away). Release the grips to bring your hands forward
+/// again without moving backwards (recovery phase).
+/// Gravity of the Continuous/Dynamic Move Provider is switched off while in water.
+/// </summary>
+[AddComponentMenu("XR/Locomotion/Swim Locomotion Provider")]
+public class SwimLocomotionProvider : LocomotionProvider
+{
+    [Header("Water")]
+    [Tooltip("Trigger collider of the water. If empty, a GameObject with the name below is searched at start.")]
+    [SerializeField] Collider m_WaterVolume;
+    [SerializeField] string m_WaterObjectName = "Water";
+    [Tooltip("Keep the chest just below the water surface so the head floats above it.")]
+    [SerializeField] bool m_StayBelowSurface = true;
+    [SerializeField] float m_SurfaceMargin = 0.05f;
+
+    [Header("Controllers")]
+    [SerializeField] Transform m_LeftHand;
+    [SerializeField] Transform m_RightHand;
+    [Tooltip("Grip value (float) of the left controller. Falls back to the XR device grip if not set.")]
+    [SerializeField] InputActionProperty m_LeftStrokeInput;
+    [Tooltip("Grip value (float) of the right controller. Falls back to the XR device grip if not set.")]
+    [SerializeField] InputActionProperty m_RightStrokeInput;
+    [Tooltip("If on, a hand only pushes while its grip is held (stroke) and not while released (recovery).")]
+    [SerializeField] bool m_RequireGrip = true;
+    [SerializeField, Range(0.05f, 1f)] float m_GripThreshold = 0.5f;
+
+    [Header("Stroke physics")]
+    [Tooltip("How much of the hand speed is converted into body acceleration.")]
+    [SerializeField] float m_StrokePower = 1.5f;
+    [Tooltip("Hand speeds below this (m/s) are ignored, so small jitters don't move you.")]
+    [SerializeField] float m_MinHandSpeed = 0.4f;
+    [SerializeField] float m_MaxSwimSpeed = 3f;
+    [Tooltip("Higher = you glide less after each stroke.")]
+    [SerializeField] float m_WaterDrag = 1.2f;
+    [Tooltip("Upward (+) or downward (-) acceleration in water. 0 = neutral buoyancy.")]
+    [SerializeField] float m_Buoyancy = 0f;
+    [SerializeField] bool m_AllowVerticalSwimming = true;
+
+    [Header("Other locomotion")]
+    [Tooltip("Move provider whose gravity is suspended in water (auto-found if empty).")]
+    [SerializeField] ContinuousMoveProvider m_MoveProvider;
+    [Tooltip("Gravity Provider suspended while in water (auto-found if empty).")]
+    [SerializeField] GravityProvider m_GravityProvider;
+    [Tooltip("Jump Provider disabled while in water (auto-found if empty).")]
+    [SerializeField] JumpProvider m_JumpProvider;
+    [Tooltip("Also disable joystick movement while swimming.")]
+    [SerializeField] bool m_DisableJoystickInWater = false;
+
+    [Header("Events")]
+    public UnityEvent onEnterWater;
+    public UnityEvent onExitWater;
+
+    public bool isInWater { get; private set; }
+    public Vector3 swimVelocity => m_Velocity;
+
+    XROrigin m_XROrigin;
+    CharacterController m_CharacterController;
+    readonly XROriginMovement m_Movement = new XROriginMovement();
+    Vector3 m_Velocity;
+    Vector3 m_PrevLeft, m_PrevRight;
+    bool m_HasPrev;
+    bool m_MoveProviderHadGravity;
+    bool m_MoveProviderWasEnabled;
+    bool m_GravityProviderHadGravity;
+    bool m_JumpProviderWasEnabled;
+
+    protected override void Awake()
+    {
+        base.Awake();
+        m_XROrigin = GetComponentInParent<XROrigin>();
+        if (m_XROrigin == null && mediator != null)
+            m_XROrigin = mediator.GetComponentInParent<XROrigin>();
+        if (m_XROrigin != null)
+            m_CharacterController = m_XROrigin.GetComponent<CharacterController>();
+
+        if (m_MoveProvider == null && m_XROrigin != null)
+            m_MoveProvider = m_XROrigin.GetComponentInChildren<ContinuousMoveProvider>();
+        if (m_GravityProvider == null && m_XROrigin != null)
+            m_GravityProvider = m_XROrigin.GetComponentInChildren<GravityProvider>();
+        if (m_JumpProvider == null && m_XROrigin != null)
+            m_JumpProvider = m_XROrigin.GetComponentInChildren<JumpProvider>();
+
+        if (m_WaterVolume == null && !string.IsNullOrEmpty(m_WaterObjectName))
+        {
+            var go = GameObject.Find(m_WaterObjectName);
+            if (go != null) m_WaterVolume = go.GetComponent<Collider>();
+        }
+
+        if (m_WaterVolume == null)
+            Debug.LogWarning($"[Swim] No water volume found (looking for '{m_WaterObjectName}').", this);
+    }
+
+    protected virtual void OnEnable()
+    {
+        // Actions coming from an Input Action asset are enabled by the Input Action Manager;
+        // only enable actions defined directly in the inspector.
+        if (m_LeftStrokeInput.reference == null) m_LeftStrokeInput.action?.Enable();
+        if (m_RightStrokeInput.reference == null) m_RightStrokeInput.action?.Enable();
+    }
+
+    protected virtual void OnDisable()
+    {
+        if (m_LeftStrokeInput.reference == null) m_LeftStrokeInput.action?.Disable();
+        if (m_RightStrokeInput.reference == null) m_RightStrokeInput.action?.Disable();
+        if (isInWater) SetInWater(false);
+    }
+
+    void Update()
+    {
+        if (m_XROrigin == null || m_WaterVolume == null || m_LeftHand == null || m_RightHand == null)
+            return;
+
+        bool inWater = IsInside(m_WaterVolume, BodyPoint());
+        if (inWater != isInWater) SetInWater(inWater);
+
+        if (!isInWater)
+        {
+            m_HasPrev = false;
+            m_Velocity = Vector3.zero;
+            if (locomotionState == LocomotionState.Moving) TryEndLocomotion();
+            return;
+        }
+
+        float dt = Time.deltaTime;
+        if (dt <= Mathf.Epsilon) return;
+
+        // Hand positions in rig space, so our own movement doesn't feed back into the stroke.
+        Transform originT = m_XROrigin.transform;
+        Vector3 left = originT.InverseTransformPoint(m_LeftHand.position);
+        Vector3 right = originT.InverseTransformPoint(m_RightHand.position);
+
+        if (m_HasPrev)
+        {
+            Vector3 accelLocal = HandThrust(left, m_PrevLeft, IsStroking(m_LeftStrokeInput, true), dt)
+                               + HandThrust(right, m_PrevRight, IsStroking(m_RightStrokeInput, false), dt);
+            Vector3 accel = originT.TransformDirection(accelLocal);
+            if (!m_AllowVerticalSwimming) accel.y = 0f;
+            m_Velocity += accel * dt;
+        }
+        m_PrevLeft = left;
+        m_PrevRight = right;
+        m_HasPrev = true;
+
+        m_Velocity.y += m_Buoyancy * dt;
+        m_Velocity *= Mathf.Exp(-m_WaterDrag * dt);           // water resistance -> glide
+        m_Velocity = Vector3.ClampMagnitude(m_Velocity, m_MaxSwimSpeed);
+
+        Vector3 motion = m_Velocity * dt;
+
+        if (m_StayBelowSurface)
+        {
+            float maxY = m_WaterVolume.bounds.max.y - m_SurfaceMargin - BodyPoint().y;
+            if (motion.y > maxY)
+            {
+                motion.y = Mathf.Max(0f, maxY);
+                if (m_Velocity.y > 0f) m_Velocity.y = 0f;
+            }
+        }
+
+        if (motion.sqrMagnitude < 1e-8f)
+        {
+            if (locomotionState == LocomotionState.Moving) TryEndLocomotion();
+            return;
+        }
+
+        if (locomotionState != LocomotionState.Moving && !TryStartLocomotionImmediately())
+            return;
+
+        m_Movement.motion = motion;
+        TryQueueTransformation(m_Movement);
+    }
+
+    Vector3 HandThrust(Vector3 current, Vector3 previous, bool stroking, float dt)
+    {
+        if (!stroking) return Vector3.zero;
+        Vector3 handVelocity = (current - previous) / dt;
+        if (handVelocity.magnitude < m_MinHandSpeed) return Vector3.zero;
+        // Pushing water backwards moves you forwards.
+        return -handVelocity * m_StrokePower;
+    }
+
+    bool IsStroking(InputActionProperty input, bool isLeft)
+    {
+        if (!m_RequireGrip) return true;
+
+        float value = 0f;
+        var action = input.action;
+        if (action != null && action.enabled)
+        {
+            value = action.ReadValue<float>();
+        }
+        else
+        {
+            var node = isLeft ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand;
+            var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+            if (device.isValid) device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.grip, out value);
+        }
+        return value >= m_GripThreshold;
+    }
+
+    Vector3 BodyPoint()
+    {
+        if (m_CharacterController != null)
+            return m_CharacterController.transform.TransformPoint(m_CharacterController.center);
+        return m_XROrigin.Camera != null ? m_XROrigin.Camera.transform.position : m_XROrigin.transform.position;
+    }
+
+    static bool IsInside(Collider col, Vector3 point)
+    {
+        if (!col.enabled || !col.gameObject.activeInHierarchy) return false;
+        if (!col.bounds.Contains(point)) return false;
+        return (col.ClosestPoint(point) - point).sqrMagnitude < 1e-6f;
+    }
+
+    void SetInWater(bool value)
+    {
+        isInWater = value;
+
+        if (m_GravityProvider != null)
+        {
+            if (value)
+            {
+                m_GravityProviderHadGravity = m_GravityProvider.useGravity;
+                m_GravityProvider.useGravity = false;
+                m_GravityProvider.ResetFallForce();   // don't keep falling speed into the water
+            }
+            else
+            {
+                m_GravityProvider.ResetFallForce();
+                m_GravityProvider.useGravity = m_GravityProviderHadGravity;
+            }
+        }
+
+        if (m_JumpProvider != null)
+        {
+            if (value)
+            {
+                m_JumpProviderWasEnabled = m_JumpProvider.enabled;
+                m_JumpProvider.enabled = false;
+            }
+            else
+            {
+                m_JumpProvider.enabled = m_JumpProviderWasEnabled;
+            }
+        }
+
+        if (m_MoveProvider != null)
+        {
+#pragma warning disable 618 // legacy gravity on the move provider (used when there is no Gravity Provider)
+            if (value)
+            {
+                m_MoveProviderHadGravity = m_MoveProvider.useGravity;
+                m_MoveProvider.useGravity = false;
+                m_MoveProviderWasEnabled = m_MoveProvider.enabled;
+                if (m_DisableJoystickInWater) m_MoveProvider.enabled = false;
+            }
+            else
+            {
+                m_MoveProvider.useGravity = m_MoveProviderHadGravity;
+                if (m_DisableJoystickInWater) m_MoveProvider.enabled = m_MoveProviderWasEnabled;
+            }
+#pragma warning restore 618
+        }
+
+        m_HasPrev = false;
+        if (value) onEnterWater?.Invoke();
+        else onExitWater?.Invoke();
+    }
+}
