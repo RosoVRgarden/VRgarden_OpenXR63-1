@@ -3063,6 +3063,7 @@ GameObject:
   - component: {fileID: 922774574}
   - component: {fileID: 922774573}
   - component: {fileID: 922774575}
+  - component: {fileID: 922774576}
   m_Layer: 0
   m_Name: Directional Light
   m_TagString: Untagged
@@ -3120,7 +3121,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 1
+  m_Lightmapping: 4
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -3143,7 +3144,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 922774572}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.402521, y: 0.12872975, z: -0.05728725, w: 0.9045019}
+  m_LocalRotation: {x: -0.3536829, y: 0.6272208, z: -0.38368353, w: -0.57817775}
   m_LocalPosition: {x: -0.000000014901161, y: 3, z: -0.000000052154064}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -3179,6 +3180,36 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!114 &922774576
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 922774572}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15c6c4409d77c4d929f1a9ebd01d2373, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SunController
+  city: 1
+  northOffset: 0
+  month: 6
+  day: 21
+  timeOfDay: 10
+  animate: 0
+  durationMinutes: 1
+  simulatedPeriod: 0
+  loop: 1
+  dimAtNight: 1
+  daylightIntensity: 2.27
+  warmColoursNearHorizon: 1
+  horizonTemperature: 2000
+  middayTemperature: 7271
+  darkerNights: 1
+  nightAmbient: 0.15
+  nightSkyBrightness: 0.08
+  nightSkyTint: {r: 0.35, g: 0.45, b: 0.75, a: 1}
 --- !u!1001 &961776481
 PrefabInstance:
   m_ObjectHideFlags: 0
