@@ -3082,7 +3082,7 @@ Light:
   serializedVersion: 12
   m_Type: 1
   m_Color: {r: 1, g: 0.95686275, b: 0.8392157, a: 1}
-  m_Intensity: 0
+  m_Intensity: 2.27
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -3125,7 +3125,7 @@ Light:
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
-  m_ColorTemperature: 2000
+  m_ColorTemperature: 5387.664
   m_UseColorTemperature: 1
   m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
   m_UseBoundingSphereOverride: 0
@@ -3144,7 +3144,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 922774572}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.3266013, y: -0.67299676, z: -0.48321965, w: -0.45486894}
+  m_LocalRotation: {x: -0.021705784, y: -0.9781653, z: 0.15396135, w: -0.13790375}
   m_LocalPosition: {x: -0.000000014901161, y: 3, z: -0.000000052154064}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -3192,13 +3192,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 15c6c4409d77c4d929f1a9ebd01d2373, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SunController
-  city: 1
-  northOffset: 0
+  city: 6
+  northOffset: 261
+  timeOfDay: 7.3333335
   month: 11
   day: 7
-  timeOfDay: 22.486683
   animate: 0
-  durationMinutes: 1
+  durationMinutes: 2.04
   simulatedPeriod: 0
   loop: 1
   dimAtNight: 1

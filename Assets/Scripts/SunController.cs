@@ -38,12 +38,12 @@ public class SunController : MonoBehaviour
     public City city = City.Taichung;
     [Tooltip("Direction of geographic North in your scene, in degrees clockwise from the scene's +Z axis (seen from above). Select the light to see the North arrow in the Scene view.")]
     [Range(0f, 360f)] public float northOffset = 0f;
-
-    [Header("Date & time (local standard time)")]
-    [Range(1, 12)] public int month = 6;
-    [Range(1, 31)] public int day = 21;
-    [Tooltip("Hour of the day, e.g. 14.5 = 14:30. When animating, this is the start time.")]
+    [Tooltip("Hour of the day in the chosen city, e.g. 14.5 = 14:30. When animating, this is the start time.")]
     [Range(0f, 24f)] public float timeOfDay = 12f;
+
+    // The date is set by the Synchronise Clock button (hidden in the Inspector).
+    [HideInInspector, Range(1, 12)] public int month = 6;
+    [HideInInspector, Range(1, 31)] public int day = 21;
 
     [Header("Animation (Play mode)")]
     [Tooltip("Move the sun over time when you press Play.")]
@@ -276,20 +276,33 @@ public class SunController : MonoBehaviour
     }
 
     /// <summary>Sunrise / sunset for the current date at the chosen city, as readable text.</summary>
-    public string SunTimesText(out string dayLength)
+    /// <summary>
+    /// Sunrise, solar noon and sunset for the current date at the chosen city (local standard time).
+    /// Returns false on days without sunrise/sunset (midnight sun or polar night); 'note' then explains.
+    /// </summary>
+    public bool GetSunTimes(out string sunrise, out string solarNoon, out string sunset, out string dayLength, out string note)
     {
         var date = currentDateTime.Date;
         SolarTerms(date.DayOfYear, 12.0, out double eqTime, out double decl);
         double lat = place.latitude * Mathf.Deg2Rad;
-        double solarNoon = 12.0 - (eqTime + 4.0 * place.longitude - 60.0 * place.utcOffset) / 60.0;
+        double noon = 12.0 - (eqTime + 4.0 * place.longitude - 60.0 * place.utcOffset) / 60.0;
         double cosH = (Math.Sin(-0.833 * Mathf.Deg2Rad) - Math.Sin(lat) * Math.Sin(decl)) / (Math.Cos(lat) * Math.Cos(decl));
 
-        if (cosH < -1) { dayLength = "24 h"; return "Midnight sun: the sun does not set today"; }
-        if (cosH > 1) { dayLength = "0 h"; return "Polar night: the sun does not rise today"; }
+        solarNoon = Hm(noon);
+        if (cosH < -1 || cosH > 1)
+        {
+            sunrise = sunset = "-";
+            dayLength = cosH < -1 ? "24 h" : "0 h";
+            note = cosH < -1 ? "Midnight sun: the sun does not set today" : "Polar night: the sun does not rise today";
+            return false;
+        }
 
         double h = Math.Acos(cosH) * Mathf.Rad2Deg / 15.0;
-        dayLength = Hm(2 * h);
-        return $"Sunrise {Hm(solarNoon - h)} · Solar noon {Hm(solarNoon)} · Sunset {Hm(solarNoon + h)}";
+        sunrise = Hm(noon - h);
+        sunset = Hm(noon + h);
+        dayLength = Hm(2 * h).Replace(":", " h ") + " min";
+        note = null;
+        return true;
     }
 
     static string Hm(double hours)
