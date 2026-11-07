@@ -1,23 +1,45 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class lift : MonoBehaviour
-{ 
+{
     public Animator animator;
     public GameObject vrPlayer;
 
     private bool topToBottomState = true;
     private bool inMovement = false;
 
-    void Start()
-    {
+    // While riding, the player is moved by the lift's own movement every frame.
+    // (Parenting the XR Origin to the lift distorted the rig, because the lift is rotated
+    // and scaled unevenly.)
+    private bool carryingPlayer = false;
+    private Vector3 lastLiftPosition;
 
+
+
+    // LateUpdate runs after the Animator has moved the lift this frame.
+    void LateUpdate()
+    {
+        if (!carryingPlayer || vrPlayer == null) return;
+
+        Vector3 delta = transform.position - lastLiftPosition;
+        lastLiftPosition = transform.position;
+        if (delta.sqrMagnitude < 1e-10f) return;
+
+        // Move the player exactly with the platform. Not using CharacterController.Move here:
+        // the platform has already moved into the player's feet this frame, and a collision
+        // move would push the player down through the thin floor.
+        vrPlayer.transform.position += delta;
     }
 
-    void Update()
+    void StartCarryingPlayer()
     {
+        lastLiftPosition = transform.position;
+        carryingPlayer = true;
+    }
 
+    void StopCarryingPlayer()
+    {
+        carryingPlayer = false;
     }
 
     public void StartElevator()
@@ -31,50 +53,36 @@ public class lift : MonoBehaviour
             if (topToBottomState)
             {
                 animator.SetTrigger("ElevatorTop2BottomTrigger");
-                //print("ElevatorTopToBottomTrigger");
-           
             }
             else
             {
                 animator.SetTrigger("ElevatorBotton2TopTrigger");
-                //print("ElevatorBotton2TopTrigger");
             }
-           
-            vrPlayer.transform.parent = gameObject.transform;
+
+            StartCarryingPlayer();
             inMovement = true;
         }
     }
 
     public void OnAnimationStartEvelevator()
     {
-
-        //print("OnAnimationStartEvelevator");
-
         if (topToBottomState == false)
         {
-            vrPlayer.transform.parent = null;
+            StopCarryingPlayer();
 
             topToBottomState = true;
             inMovement = false;
-
         }
-
-
     }
 
     public void OnAnimationEndEvelevator()
     {
-
-        //print("OnAnimationEndEvelevator");
-
         if (topToBottomState == true)
         {
-
-            vrPlayer.transform.parent = null;
+            StopCarryingPlayer();
 
             topToBottomState = false;
             inMovement = false;
-
         }
     }
 }
