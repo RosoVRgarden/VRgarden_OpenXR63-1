@@ -56,5 +56,5 @@
         "temp/": true,
         "Temp/": true
     },
-    "dotnet.defaultSolution": "VRgarden_OpenXR063.slnx"
+    "dotnet.defaultSolution": "VRgarden_OpenXR63-1.slnx"
 }
