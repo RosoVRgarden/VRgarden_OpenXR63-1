@@ -511,7 +511,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &116664790
 Transform:
   m_ObjectHideFlags: 0
@@ -1857,7 +1857,7 @@ GameObject:
   - component: {fileID: 466215130}
   m_Layer: 7
   m_Name: Collider
-  m_TagString: Player
+  m_TagString: pad
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 2147483647
@@ -1875,6 +1875,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   myAnimationController: {fileID: 157081890}
+  playerTag: Player
+  triggerHeight: 2
+  parameterName: jump
 --- !u!65 &466215126
 BoxCollider:
   m_ObjectHideFlags: 0
