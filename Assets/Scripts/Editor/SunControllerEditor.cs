@@ -13,6 +13,8 @@ public class SunControllerEditor : Editor
         var sun = (SunController)target;
         var p = sun.place;
 
+        DrawNowButtons(sun);
+        EditorGUILayout.Space(4);
         DrawDefaultInspector();
         EditorGUILayout.Space(6);
 
@@ -50,4 +52,23 @@ public class SunControllerEditor : Editor
         string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
         return dirs[Mathf.RoundToInt(((az % 360) + 360) % 360 / 45f) % 8];
     }
+
+
+    // ------------------------------------------------ "now" button
+
+    void DrawNowButtons(SunController sun)
+    {
+        if (GUILayout.Button(new GUIContent("Use computer clock (now)",
+                "Sets month, day and time to the current date and time in the chosen city (from this computer's Taiwan clock)."),
+                GUILayout.Height(24)))
+        {
+            Undo.RecordObject(sun, "Sun: use computer clock");
+            sun.UseComputerClock();
+            EditorUtility.SetDirty(sun);
+        }
+    }
+
+
+
+
 }

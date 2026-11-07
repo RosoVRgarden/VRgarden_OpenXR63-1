@@ -164,6 +164,28 @@ public class SunController : MonoBehaviour
         Apply();
     }
 
+
+
+
+    /// <summary>
+    /// Use the computer's current date and time exactly as its clock shows it
+    /// (the lab computers are set to Taiwan time). No time-zone conversion.
+    /// </summary>
+    /// <summary>
+    /// Use the computer's current date and time. The computer is in Taiwan (UTC+8),
+    /// so the time is shifted to the chosen city's time zone (e.g. London = 8 hours earlier).
+    /// </summary>
+    public void UseComputerClock()
+    {
+        const float computerUtcOffset = 8f; // Taiwan
+        DateTime now = DateTime.Now.AddHours(place.utcOffset - computerUtcOffset);
+        month = now.Month;
+        day = Mathf.Min(now.Day, DateTime.DaysInMonth(k_Year, now.Month)); // 29 Feb -> 28 Feb
+        timeOfDay = (float)now.TimeOfDay.TotalHours;
+        m_ElapsedHours = 0;
+        Apply();
+    }
+
     /// <summary>Restart the animation from the chosen date and time.</summary>
     public void RestartAnimation() => m_ElapsedHours = 0;
 
