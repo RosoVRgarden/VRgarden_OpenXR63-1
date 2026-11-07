@@ -1,0 +1,386 @@
+#if UNITY_EDITOR
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Timeline;
+using UnityEngine;
+using UnityEngine.Playables;
+using UnityEngine.Timeline;
+
+/// <summary>
+/// Move where a character's Timeline animation clips start, by Shift+clicking in the Scene view.
+/// Choose the character and its Timeline asset, then either a single clip or all clips of that
+/// character. Shift+click on the ground to place them (or type a position and press Apply).
+/// </summary>
+public class TimelineOffsetEditor : EditorWindow
+{
+    GameObject m_Character;
+    TimelineAsset m_Timeline;
+    PlayableDirector m_Director;          // found automatically: the director playing this timeline
+    TimelineClip m_SelectedClip;
+    bool m_ApplyToAllClips = true;
+
+    bool m_SetFacing;
+    float m_FacingY;
+    Vector3 m_TargetWorld;                // shown and editable in the window
+
+    Vector3? m_Preview;                   // where Shift+click would land
+    Vector2 m_Scroll;
+    List<TimelineAsset> m_OtherTimelines; // other timelines that also animate this character
+
+    struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
+
+    [MenuItem("Tools/Timeline Clip Offset Tool")]
+    public static void ShowWindow() => GetWindow<TimelineOffsetEditor>("Clip Offset Tool");
+
+    // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).
+    void OnEnable()
+    {
+        SceneView.duringSceneGui += OnSceneGUI;
+        // Opened with a character selected: fill in the character and its Timeline automatically.
+        if (m_Character == null && m_Timeline == null)
+            FillFromSelection();
+    }
+
+    /// <summary>
+    /// Use the object selected in the Hierarchy: find the character (the selected object or one of its
+    /// parents) that is bound to an Animation Track, and the Timeline / Playable Director that animates it.
+    /// </summary>
+    void FillFromSelection()
+    {
+        var selected = Selection.activeGameObject;
+        if (selected == null) return;
+
+        var directors = Object.FindObjectsByType<PlayableDirector>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                              .Where(d => d.playableAsset is TimelineAsset).ToList();
+
+        // 1. The selection (or a parent) is a character bound in a timeline.
+        for (var t = selected.transform; t != null; t = t.parent)
+        {
+            foreach (var d in directors)
+            {
+                var tl = (TimelineAsset)d.playableAsset;
+                foreach (var track in tl.GetOutputTracks().OfType<AnimationTrack>())
+                {
+                    var b = d.GetGenericBinding(track);
+                    var boundGo = b is GameObject g ? g : b is Component c ? c.gameObject : null;
+                    if (boundGo == t.gameObject)
+                    {
+                        m_Character = boundGo;
+                        m_Timeline = tl;
+                        m_Director = d;
+                        m_SelectedClip = null;
+                        m_OtherTimelines = directors.Where(o => o != d && o.playableAsset != null &&
+                            ((TimelineAsset)o.playableAsset).GetOutputTracks().OfType<AnimationTrack>().Any(tr =>
+                            { var ob = o.GetGenericBinding(tr); return (ob is GameObject og ? og : ob is Component oc ? oc.gameObject : null) == boundGo; }))
+                            .Select(o => (TimelineAsset)o.playableAsset).Distinct().ToList();
+                        return;
+                    }
+                }
+            }
+        }
+
+        // 2. Not found in any timeline: still use it as the character.
+        m_Character = selected;
+        m_OtherTimelines = null;
+    }
+
+    void OnDisable()
+    {
+        SceneView.duringSceneGui -= OnSceneGUI;
+        m_Preview = null;
+        SceneView.RepaintAll();
+    }
+
+    // ================================================================= window
+
+    void OnGUI()
+    {
+        m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            GUILayout.Label("Modify Clip Transform Offset", EditorStyles.boldLabel);
+            GUILayout.FlexibleSpace();
+            using (new EditorGUI.DisabledScope(Selection.activeGameObject == null))
+                if (GUILayout.Button(new GUIContent("Use Selected", "Fill in the character selected in the Hierarchy and the Timeline that animates it."), EditorStyles.miniButton))
+                    FillFromSelection();
+        }
+
+        EditorGUI.BeginChangeCheck();
+        m_Character = (GameObject)EditorGUILayout.ObjectField("Character", m_Character, typeof(GameObject), true);
+        m_Timeline = (TimelineAsset)EditorGUILayout.ObjectField("Timeline Asset", m_Timeline, typeof(TimelineAsset), false);
+        if (EditorGUI.EndChangeCheck())
+        {
+            m_SelectedClip = null;   // never keep a clip from another timeline/character
+            m_OtherTimelines = null;
+            m_Director = FindDirector();
+        }
+        if (m_Director == null && m_Timeline != null) m_Director = FindDirector();
+
+        if (m_OtherTimelines != null && m_OtherTimelines.Count > 0 && m_Timeline != null)
+        {
+            EditorGUILayout.LabelField("This character is also animated in:", EditorStyles.miniLabel);
+            foreach (var other in m_OtherTimelines.ToList())
+                if (GUILayout.Button("Use " + other.name, EditorStyles.miniButton))
+                {
+                    m_OtherTimelines.Remove(other);
+                    m_OtherTimelines.Add(m_Timeline);
+                    m_Timeline = other;
+                    m_SelectedClip = null;
+                    m_Director = FindDirector();
+                }
+        }
+
+        using (new EditorGUI.DisabledScope(true))
+            EditorGUILayout.ObjectField(new GUIContent("Playable Director", "Found automatically: the director in the scene that plays this Timeline."), m_Director, typeof(PlayableDirector), true);
+
+        if (m_Timeline == null || m_Character == null)
+        {
+            EditorGUILayout.HelpBox("Choose the character and its Timeline asset.", MessageType.Info);
+            EditorGUILayout.EndScrollView();
+            return;
+        }
+        if (m_Director == null)
+        {
+            EditorGUILayout.HelpBox("No Playable Director in the open scene uses this Timeline, so the character's tracks can't be found.", MessageType.Warning);
+            EditorGUILayout.EndScrollView();
+            return;
+        }
+
+        var clips = CharacterClips();
+        if (clips.Count == 0)
+        {
+            EditorGUILayout.HelpBox($"'{m_Character.name}' has no animation clips in this Timeline (no Animation Track is bound to it).", MessageType.Warning);
+            EditorGUILayout.EndScrollView();
+            return;
+        }
+
+        EditorGUILayout.Space();
+        m_ApplyToAllClips = EditorGUILayout.ToggleLeft($"Apply offset to all clips of {m_Character.name} ({clips.Count})", m_ApplyToAllClips);
+
+        if (!m_ApplyToAllClips)
+        {
+            EditorGUILayout.Space();
+            GUILayout.Label("Select a Clip to Modify:");
+            foreach (var c in clips)
+            {
+                bool selected = c.clip == m_SelectedClip;
+                if (GUILayout.Toggle(selected, $"{c.track.name} › {c.clip.displayName}", "Button") && !selected)
+                {
+                    m_SelectedClip = c.clip;
+                    m_TargetWorld = ClipToWorld(c, c.asset.position);
+                    m_FacingY = ClipFacingWorld(c);
+                    SceneView.RepaintAll();
+                }
+            }
+        }
+
+        bool ready = m_ApplyToAllClips || m_SelectedClip != null;
+        if (!ready) { EditorGUILayout.EndScrollView(); return; }
+
+        EditorGUILayout.Space();
+        EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).", MessageType.Info);
+
+        m_SetFacing = EditorGUILayout.ToggleLeft("Also set facing direction", m_SetFacing);
+        if (m_SetFacing)
+            m_FacingY = EditorGUILayout.Slider("Facing (Y angle)", m_FacingY, 0f, 360f);
+
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("Clip Start Position (world):", EditorStyles.boldLabel);
+        m_TargetWorld = EditorGUILayout.Vector3Field("Position", m_TargetWorld);
+        if (GUILayout.Button("Apply typed position"))
+            ApplyOffset(m_TargetWorld);
+
+        EditorGUILayout.EndScrollView();
+    }
+
+    // ============================================================ scene view
+
+    void OnSceneGUI(SceneView sceneView)
+    {
+        if (m_Timeline == null || m_Character == null || m_Director == null) return;
+        if (!m_ApplyToAllClips && m_SelectedClip == null) return;
+
+        Event e = Event.current;
+
+        // Only take over mouse clicks while SHIFT is held, so normal selection keeps working.
+        if (e.type == EventType.Layout && e.shift)
+            HandleUtility.AddDefaultControl(GUIUtility.GetControlID(FocusType.Passive));
+
+        // Update the preview only when the mouse moves or SHIFT changes (no constant repainting).
+        if (e.type == EventType.MouseMove || e.type == EventType.MouseDrag ||
+            e.type == EventType.KeyDown || e.type == EventType.KeyUp)
+        {
+            Vector3? before = m_Preview;
+            m_Preview = e.shift ? RaycastIgnoringCharacter(e.mousePosition) : null;
+            if (before != m_Preview) sceneView.Repaint();
+        }
+
+        if (e.type == EventType.Repaint)
+        {
+            // Current clip starts (the ones that will move in orange).
+            foreach (var c in CharacterClips())
+            {
+                bool sel = m_ApplyToAllClips || c.clip == m_SelectedClip;
+                Vector3 p = ClipToWorld(c, c.asset.position);
+                Handles.color = sel ? new Color(1f, 0.6f, 0.1f, 0.9f) : new Color(1f, 1f, 1f, 0.4f);
+                Handles.DrawWireDisc(p, Vector3.up, 0.25f);
+                Handles.Label(p + Vector3.up * 0.1f, c.clip.displayName);
+            }
+
+            if (m_Preview.HasValue && e.shift)
+            {
+                Handles.color = new Color(1f, 0.5f, 0f, 0.7f);
+                Handles.DrawSolidDisc(m_Preview.Value, Vector3.up, 0.3f);
+                if (m_SetFacing)
+                    Handles.ArrowHandleCap(0, m_Preview.Value, Quaternion.Euler(0f, m_FacingY, 0f), 0.8f, EventType.Repaint);
+            }
+        }
+
+        if (e.type == EventType.MouseDown && e.button == 0 && e.shift)
+        {
+            var hit = RaycastIgnoringCharacter(e.mousePosition);
+            if (hit.HasValue)
+            {
+                m_TargetWorld = hit.Value;
+                ApplyOffset(hit.Value);
+                Repaint();
+                e.Use();
+            }
+        }
+    }
+
+    Vector3? RaycastIgnoringCharacter(Vector2 mouse)
+    {
+        Ray ray = HandleUtility.GUIPointToWorldRay(mouse);
+        foreach (var h in Physics.RaycastAll(ray, 1000f).OrderBy(h => h.distance))
+            if (!h.transform.IsChildOf(m_Character.transform))
+                return h.point;
+        return null;
+    }
+
+    // ============================================================== apply
+
+    void ApplyOffset(Vector3 worldPosition)
+    {
+        var targets = CharacterClips().Where(c => m_ApplyToAllClips || c.clip == m_SelectedClip).ToList();
+        if (targets.Count == 0)
+        {
+            Debug.LogWarning("Clip Offset Tool: no clip selected.");
+            return;
+        }
+
+        // The offsets live on each clip's AnimationPlayableAsset (a sub-asset of the timeline):
+        // record and dirty those, so Undo works and the change is saved.
+        var objects = new List<Object> { m_Timeline };
+        objects.AddRange(targets.Select(t => (Object)t.asset));
+        Undo.RecordObjects(objects.ToArray(), "Move Timeline clip offset");
+
+        foreach (var c in targets)
+        {
+            c.asset.position = WorldToClip(c, worldPosition);
+            if (m_SetFacing)
+                c.asset.rotation = WorldFacingToClip(c, m_FacingY);
+            EditorUtility.SetDirty(c.asset);
+        }
+        EditorUtility.SetDirty(m_Timeline);
+
+        // Show the result straight away in the Timeline window and the scene.
+        TimelineEditor.Refresh(RefreshReason.ContentsModified);
+        if (m_Director != null) m_Director.Evaluate();
+        SceneView.RepaintAll();
+
+        Debug.Log(m_ApplyToAllClips
+            ? $"Clip Offset Tool: moved {targets.Count} clip(s) of {m_Character.name} to {worldPosition}"
+            : $"Clip Offset Tool: moved '{targets[0].clip.displayName}' to {worldPosition}");
+    }
+
+    // ========================================================= helpers
+
+    PlayableDirector FindDirector()
+    {
+        if (m_Timeline == null) return null;
+        var directors = Object.FindObjectsByType<PlayableDirector>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                              .Where(d => d.playableAsset == m_Timeline).ToList();
+        if (m_Character != null)
+        {
+            // Prefer the director that actually binds this character.
+            var binding = directors.FirstOrDefault(d => m_Timeline.GetOutputTracks().Any(t => IsBoundToCharacter(d, t)));
+            if (binding != null) return binding;
+        }
+        return directors.FirstOrDefault();
+    }
+
+    bool IsBoundToCharacter(PlayableDirector d, TrackAsset track)
+    {
+        if (m_Character == null || d == null) return false;
+        var b = d.GetGenericBinding(track);
+        if (b is GameObject go) return go == m_Character;
+        if (b is Component comp) return comp.gameObject == m_Character;
+        return false;
+    }
+
+    /// <summary>Clips on the main Animation Tracks bound to the chosen character.</summary>
+    List<ClipRef> CharacterClips()
+    {
+        var list = new List<ClipRef>();
+        if (m_Timeline == null || m_Director == null) return list;
+        foreach (var track in m_Timeline.GetOutputTracks().OfType<AnimationTrack>())
+        {
+            if (track.isSubTrack) continue;               // override sub-tracks follow their parent's offsets
+            if (!IsBoundToCharacter(m_Director, track)) continue;
+            foreach (var clip in track.GetClips())
+                if (clip.asset is AnimationPlayableAsset a)
+                    list.Add(new ClipRef { track = track, clip = clip, asset = a });
+        }
+        return list;
+    }
+
+    // Clip offsets are relative to the track's space (the track offset, or the character's scene
+    // position when the track uses "Apply Scene Offsets"), which itself is in the character's parent space.
+    void TrackSpace(AnimationTrack track, out Vector3 basePos, out Quaternion baseRot, out Transform parent)
+    {
+        parent = m_Character.transform.parent;
+        if (track.trackOffset == TrackOffset.ApplySceneOffsets)
+        {
+            basePos = m_Character.transform.localPosition;
+            baseRot = m_Character.transform.localRotation;
+        }
+        else
+        {
+            basePos = track.position;
+            baseRot = track.rotation;
+        }
+    }
+
+    Vector3 WorldToClip(ClipRef c, Vector3 world)
+    {
+        TrackSpace(c.track, out var bp, out var br, out var parent);
+        Vector3 local = parent != null ? parent.InverseTransformPoint(world) : world;
+        return Quaternion.Inverse(br) * (local - bp);
+    }
+
+    Vector3 ClipToWorld(ClipRef c, Vector3 clipPos)
+    {
+        TrackSpace(c.track, out var bp, out var br, out var parent);
+        Vector3 local = bp + br * clipPos;
+        return parent != null ? parent.TransformPoint(local) : local;
+    }
+
+    Quaternion WorldFacingToClip(ClipRef c, float worldY)
+    {
+        TrackSpace(c.track, out _, out var br, out var parent);
+        Quaternion world = Quaternion.Euler(0f, worldY, 0f);
+        Quaternion local = parent != null ? Quaternion.Inverse(parent.rotation) * world : world;
+        return Quaternion.Inverse(br) * local;
+    }
+
+    float ClipFacingWorld(ClipRef c)
+    {
+        TrackSpace(c.track, out _, out var br, out var parent);
+        Quaternion local = br * c.asset.rotation;
+        Quaternion world = parent != null ? parent.rotation * local : local;
+        return Mathf.Repeat(world.eulerAngles.y, 360f);
+    }
+}
+#endif
