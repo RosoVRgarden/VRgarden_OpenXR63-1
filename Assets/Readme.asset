@@ -20,10 +20,14 @@ MonoBehaviour:
       your VR project with Unity using the Universal Render Pipeline (URP).
     linkText: 
     url: 
-  - heading: Scene
+  - heading: Scenes
     text: 
     linkText: _VRgarden2026
     url: Assets/_VRgarden2026.unity
+  - heading: 
+    text: 
+    linkText: XRI DemoScene
+    url: Assets/Samples/XR interaction Toolkit/3.3.2/Starter Assets/DemoScene.unity
   - heading: Asset Library
     text: 
     linkText: VRgarden Asset Library
@@ -40,13 +44,17 @@ MonoBehaviour:
     text: 
     linkText: Unity Forum
     url: https://discussions.unity.com
-  - heading: Documentation
+  - heading: Unity Documentation
     text: 
     linkText: VR Documentation
     url: https://docs.unity.com/en-us/engine/6000.3/manual/xr/support/vroverview
   - heading: 
     text: 
-    linkText: URP Documentation
+    linkText: XR Interaction Toolkit (XRI) Documentation
+    url: https://docs.unity3d.com/Packages/com.unity.xr.interaction.toolkit@3.3/manual/whats-new-3.3.html
+  - heading: 
+    text: 
+    linkText: Universal Render Pipeline (URP) Documentation
     url: https://docs.unity.com/en-us/engine/6000.3/manual/render-pipelines/universal-render-pipeline/urp-introduction
   - heading: 
     text: 

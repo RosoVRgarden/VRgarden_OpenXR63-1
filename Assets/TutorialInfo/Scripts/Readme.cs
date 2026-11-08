@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 
 public class Readme : ScriptableObject
@@ -11,6 +11,10 @@ public class Readme : ScriptableObject
     [Serializable]
     public class Section
     {
-        public string heading, text, linkText, url;
+        public string heading;
+        [TextArea(1, 6)] public string text;
+        public string linkText;
+        [Tooltip("A web address, or a scene path such as Assets/_VRgarden2026.unity")]
+        public string url;
     }
 }
