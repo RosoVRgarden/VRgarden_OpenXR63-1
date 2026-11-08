@@ -27,6 +27,8 @@ public class SceneStatusEditor : Editor
         public string label, value, tip;
         public Object target;
         public Color? swatch;
+        public bool plain;   // listed item: no dot, normal (not bold) text
+        public Object issueTarget; // what "Select" opens in Things to check when the line itself has no button
     }
 
     class Section
@@ -59,18 +61,23 @@ public class SceneStatusEditor : Editor
         if (m_Sections == null || EditorApplication.timeSinceStartup - m_LastGather > interval)
             Refresh();
 
-        EditorGUILayout.LabelField("Scene Status", s_Title);
-        EditorGUILayout.LabelField(
-            "A quick overview of the VR settings in this scene. " +
-            "Green = fine, amber = worth checking, red = probably a problem, grey = switched off, blue = information. " +
-            "Hover over a line for more detail.", s_Wrap);
-
         using (new EditorGUILayout.HorizontalScope())
         {
-            bool tips = EditorPrefs.GetBool(k_TipsPref, true);
-            bool newTips = EditorGUILayout.ToggleLeft("Show tips under each line", tips);
-            if (newTips != tips) EditorPrefs.SetBool(k_TipsPref, newTips);
+            EditorGUILayout.LabelField("Scene Status", s_Title);
+            GUILayout.FlexibleSpace();
             if (GUILayout.Button("Refresh", GUILayout.Width(80))) Refresh();
+        }
+
+        // Colour legend: a dot and one word each.
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            foreach (var (lvl, word) in new[] { (Level.Good, "fine"), (Level.Warn, "check"), (Level.Bad, "problem"), (Level.Off, "off"), (Level.Info, "info") })
+            {
+                DrawDot(lvl);
+                GUILayout.Label(word, EditorStyles.miniLabel, GUILayout.ExpandWidth(false));
+                GUILayout.Space(6);
+            }
+            GUILayout.FlexibleSpace();
         }
         if (Application.isPlaying)
             EditorGUILayout.LabelField("Play mode: values update live.", EditorStyles.miniLabel);
@@ -90,40 +97,87 @@ public class SceneStatusEditor : Editor
 
     void DrawIssues()
     {
+        var ignored = LoadIgnored();
         var issues = new List<(Section s, Row r)>();
+        int discarded = 0;
         foreach (var s in m_Sections)
             foreach (var r in s.rows)
                 if (r.level == Level.Warn || r.level == Level.Bad)
-                    issues.Add((s, r));
+                {
+                    if (s.title == k_ModelsTitle && ignored.Contains(KeyOf(s, r))) discarded++;
+                    else issues.Add((s, r));
+                }
 
         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
         {
             if (issues.Count == 0)
-            {
                 DrawDotLabel(Level.Good, "No issues found.");
-                return;
+            else
+            {
+                int bad = issues.Count(i => i.r.level == Level.Bad);
+                EditorGUILayout.LabelField($"Things to check: {issues.Count}" + (bad > 0 ? $" ({bad} likely problem{(bad > 1 ? "s" : "")})" : ""), EditorStyles.boldLabel);
+                foreach (var (s, r) in issues.OrderByDescending(i => i.r.level))
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        DrawDot(r.level);
+                        EditorGUILayout.LabelField(new GUIContent(r.label.Trim(), r.tip), EditorStyles.boldLabel, GUILayout.Width(150));
+                        EditorGUILayout.LabelField(new GUIContent(r.value.Trim(), r.tip), s_Wrap);
+                        var select = r.target != null ? r.target : r.issueTarget;
+                        if (select != null && GUILayout.Button("Select", EditorStyles.miniButton, GUILayout.Width(50)))
+                            Ping(select);
+                        // Discard is only offered for imported models (e.g. decoration that doesn't need a collider).
+                        if (s.title == k_ModelsTitle &&
+                            GUILayout.Button(new GUIContent("Discard", "Ignore this model in this scene. Use 'Restore' below to bring it back."), EditorStyles.miniButton, GUILayout.Width(56)))
+                        {
+                            ignored.Add(KeyOf(s, r));
+                            SaveIgnored(ignored);
+                            GUIUtility.ExitGUI();
+                        }
+                    }
+                }
             }
 
-            int bad = issues.Count(i => i.r.level == Level.Bad);
-            EditorGUILayout.LabelField($"Things to check: {issues.Count}" + (bad > 0 ? $" ({bad} likely problem{(bad > 1 ? "s" : "")})" : ""), EditorStyles.boldLabel);
-            foreach (var (s, r) in issues.OrderByDescending(i => i.r.level))
+            if (discarded > 0)
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    DrawDot(r.level);
-                    EditorGUILayout.LabelField(new GUIContent($"{s.title} › {r.label}: {r.value}", r.tip), s_Wrap);
-                    if (r.target != null && GUILayout.Button("Select", EditorStyles.miniButton, GUILayout.Width(50)))
-                        Ping(r.target);
+                    GUILayout.Label($"{discarded} discarded", EditorStyles.miniLabel);
+                    if (GUILayout.Button("Restore", EditorStyles.miniButton, GUILayout.Width(56)))
+                    {
+                        SaveIgnored(new HashSet<string>());
+                        GUIUtility.ExitGUI();
+                    }
+                    GUILayout.FlexibleSpace();
                 }
             }
         }
         EditorGUILayout.Space(4);
     }
 
+    // Discarded issues are remembered per scene (on this computer).
+    static string IgnoreKey() =>
+        "SceneStatus.Ignored." + Application.dataPath.GetHashCode() + "." + UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+
+    static HashSet<string> LoadIgnored()
+    {
+        string raw = EditorPrefs.GetString(IgnoreKey(), "");
+        return new HashSet<string>(raw.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    static void SaveIgnored(HashSet<string> keys) => EditorPrefs.SetString(IgnoreKey(), string.Join("\n", keys));
+
+    static string KeyOf(Section s, Row r)
+    {
+        string id = r.target != null ? GlobalObjectId.GetGlobalObjectIdSlow(r.target).ToString() : "";
+        return s.title + "|" + r.label.Trim() + "|" + id;
+    }
+
     void DrawSection(Section s)
     {
         string key = "SceneStatus.Fold." + s.title;
-        int warnings = s.rows.Count(r => r.level == Level.Warn || r.level == Level.Bad);
+        var ignored = LoadIgnored();
+        int warnings = s.rows.Count(r => (r.level == Level.Warn || r.level == Level.Bad) && !ignored.Contains(KeyOf(s, r)));
         string title = s.title + (warnings > 0 ? $"   ({warnings} to check)" : "");
 
         bool open = SessionState.GetBool(key, true);
@@ -135,19 +189,20 @@ public class SceneStatusEditor : Editor
         {
             if (!string.IsNullOrEmpty(s.intro))
                 EditorGUILayout.LabelField(s.intro, s_Tip);
-            bool tips = EditorPrefs.GetBool(k_TipsPref, true);
             foreach (var r in s.rows)
-                DrawRow(r, tips);
+                DrawRow(r);
         }
         EditorGUILayout.Space(4);
     }
 
-    void DrawRow(Row r, bool showTips)
+    void DrawRow(Row r)
     {
+        // Tips are shown on hover only.
         using (new EditorGUILayout.HorizontalScope())
         {
-            DrawDot(r.level);
-            EditorGUILayout.LabelField(new GUIContent(r.label, r.tip), EditorStyles.boldLabel, GUILayout.Width(150));
+            // Detail lines (no label) and plain list items have no dot of their own.
+            if (string.IsNullOrEmpty(r.label) || r.plain) GUILayout.Space(18); else DrawDot(r.level);
+            EditorGUILayout.LabelField(new GUIContent(r.label, r.tip), r.plain ? EditorStyles.label : EditorStyles.boldLabel, GUILayout.Width(150));
             if (r.swatch.HasValue)
             {
                 var rect = GUILayoutUtility.GetRect(16, 14, GUILayout.Width(16), GUILayout.Height(14));
@@ -157,14 +212,6 @@ public class SceneStatusEditor : Editor
             EditorGUILayout.LabelField(new GUIContent(r.value, r.tip), s_Wrap);
             if (r.target != null && GUILayout.Button("Select", EditorStyles.miniButton, GUILayout.Width(50)))
                 Ping(r.target);
-        }
-        if (showTips && !string.IsNullOrEmpty(r.tip))
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Space(18);
-                EditorGUILayout.LabelField(r.tip, s_Tip);
-            }
         }
     }
 
@@ -246,7 +293,29 @@ public class SceneStatusEditor : Editor
         try { list.Add(VolumeSection(cam)); } catch (Exception e) { list.Add(ErrorSection("Post-processing volumes", e)); }
         try { list.Add(HandsSection(origin)); } catch (Exception e) { list.Add(ErrorSection("Hands & interaction", e)); }
         try { list.Add(LightsSection(cam, urp)); } catch (Exception e) { list.Add(ErrorSection("Lights & Forward+", e)); }
+        try { list.Add(LightListSection()); } catch (Exception e) { list.Add(ErrorSection("Lights", e)); }
         try { list.Add(InteractablesSection()); } catch (Exception e) { list.Add(ErrorSection("Scene interactables", e)); }
+        try { list.Add(ModelsSection(origin)); } catch (Exception e) { list.Add(ErrorSection("Imported models (FBX)", e)); }
+
+        // Every issue gets a Select button in "Things to check": fall back to the most useful object per section.
+        var sun = FindAll<Light>().Where(l => l.type == LightType.Directional && l.isActiveAndEnabled).OrderByDescending(l => l.intensity).FirstOrDefault();
+        var volume = FindAll<Volume>().Where(v => v.isActiveAndEnabled && v.isGlobal).OrderByDescending(v => v.priority).FirstOrDefault();
+        Object locomotion = origin != null ? (Object)(origin.transform.Find("Locomotion") ?? origin.transform) : null;
+        foreach (var s in list)
+        {
+            Object fallback =
+                s.title == "Camera" ? (urp != null ? (Object)urp : cam) :
+                s.title == "Audio" ? cam :
+                s.title == "Locomotion" ? locomotion :
+                s.title.StartsWith("Directional") ? (sun != null ? (Object)sun : urp) :
+                s.title.StartsWith("Post-processing") ? (volume != null ? (Object)volume : cam) :
+                s.title.StartsWith("Hands") ? (origin != null ? (Object)origin : null) :
+                s.title.StartsWith("Lights") ? urp :
+                null;
+            foreach (var r in s.rows)
+                if ((r.level == Level.Warn || r.level == Level.Bad) && r.target == null)
+                    r.issueTarget = fallback;
+        }
         return list;
     }
 
@@ -261,16 +330,23 @@ public class SceneStatusEditor : Editor
 
     Section CameraSection(Camera cam, UniversalRenderPipelineAsset urp)
     {
-        var s = new Section { title = "Camera", intro = "The VR camera is your head. These settings decide what you see and how far." };
+        var s = new Section { title = "Camera" };
         if (cam == null)
         {
             s.Add(Level.Bad, "VR camera", "None found", "Add an XR Origin (XR Rig) to the scene; it contains the camera that follows the headset.");
             return s;
         }
-        s.Add(Level.Info, "Camera", cam.name + (cam.CompareTag("MainCamera") ? " (Main Camera)" : ""), null, cam);
-        if (urp != null)
-            s.Add(Level.Info, "Pipeline asset", $"{urp.name} (quality level: {QualitySettings.names[QualitySettings.GetQualityLevel()]})",
-                "Opaque/depth textures, shadows and light limits come from this URP asset.", urp);
+        s.Add(Level.Info, "Camera", "XR camera", null, cam);
+
+        // Extra cameras (often imported with an FBX) render the scene again or take over the view.
+        foreach (var other in FindAll<Camera>().Where(c => c != cam && c.isActiveAndEnabled))
+        {
+            bool fromModel = IsFromModelFile(other.gameObject);
+            s.Add(Level.Warn, "Extra camera", other.name + (fromModel ? " (imported with an FBX)" : ""),
+                "Only the XR camera should render. Delete this camera" + (fromModel ? ", or untick 'Import Cameras' in the FBX import settings." : "."), other);
+        }
+
+        // (Pipeline asset is listed just before the opaque texture, below.)
 
         s.Add(Level.Info, "Field of view", $"{cam.fieldOfView:0}°",
             "In VR the headset decides the real field of view (around 90-110°). This value is only used in the Game view without a headset.");
@@ -290,25 +366,42 @@ public class SceneStatusEditor : Editor
 
         if (urp != null)
         {
+            s.Add(Level.Info, "Pipeline asset", urp.name,
+                "Opaque/depth textures, shadows and light limits come from this URP asset.", urp);
+
             var data = cam.GetUniversalAdditionalCameraData();
             bool opaque = data.requiresColorOption == CameraOverrideOption.UsePipelineSettings ? urp.supportsCameraOpaqueTexture : data.requiresColorOption == CameraOverrideOption.On;
             bool depth = data.requiresDepthOption == CameraOverrideOption.UsePipelineSettings ? urp.supportsCameraDepthTexture : data.requiresDepthOption == CameraOverrideOption.On;
-            string from(CameraOverrideOption o) => o == CameraOverrideOption.UsePipelineSettings ? $" (from {urp.name})" : " (camera override)";
+            string from(CameraOverrideOption o) => "";
 
-            s.Add(opaque ? Level.Warn : Level.Good, "Opaque texture", (opaque ? "Activated" : "Off") + from(data.requiresColorOption),
-                opaque
-                    ? "Copies the screen after opaque objects are drawn. Only needed for refraction, distortion or frosted-glass shaders (Scene Color node). It costs GPU time, twice in VR; turn it off if you don't use such shaders."
-                    : "Off: fine unless a shader uses the Scene Color node (refraction / distortion).",
-                urp);
-            s.Add(Level.Info, "Depth texture", (depth ? "Activated" : "Off") + from(data.requiresDepthOption),
-                depth
-                    ? "Gives shaders the distance of what is behind them: needed for soft particles, depth fade (e.g. soft water edges) and some effects. Small cost."
-                    : "Off: soft particles, depth-fade water edges and Scene Depth shaders won't work.",
-                urp);
+            // Water systems such as KWS, KWS2 or R.A.M 3 need both textures for refraction and soft edges.
+            string water = WaterPackages();
+            if (water != null)
+            {
+                s.Add(opaque ? Level.Good : Level.Bad, "Opaque texture", (opaque ? "Activated" : "Off") + from(data.requiresColorOption),
+                    $"Required by {water} (water refraction). " + (opaque ? "" : "Turn it on in the URP asset, otherwise the water won't render correctly."));
+                s.Add(depth ? Level.Good : Level.Bad, "Depth texture", (depth ? "Activated" : "Off") + from(data.requiresDepthOption),
+                    $"Required by {water} (water depth and shore edges). " + (depth ? "" : "Turn it on in the URP asset."));
+            }
+            else
+            {
+                s.Add(opaque ? Level.Warn : Level.Good, "Opaque texture", (opaque ? "Activated" : "Off") + from(data.requiresColorOption),
+                    opaque
+                        ? "Copies the screen after opaque objects are drawn. Only needed for refraction, distortion or frosted-glass shaders (Scene Color node), or water systems. It costs GPU time, twice in VR; turn it off if you don't use such shaders."
+                        : "Off: fine unless a shader uses the Scene Color node (refraction / distortion).");
+                s.Add(Level.Info, "Depth texture", (depth ? "Activated" : "Off") + from(data.requiresDepthOption),
+                    depth
+                        ? "Gives shaders the distance of what is behind them: needed for soft particles, depth fade (e.g. soft water edges) and some effects. Small cost."
+                        : "Off: soft particles, depth-fade water edges and Scene Depth shaders won't work.");
+            }
 
             bool hasEffects = FindAll<Volume>().Any(v => v.isActiveAndEnabled && v.sharedProfile != null && v.sharedProfile.components.Any(c => c.active));
+            // Select button goes to the Global Volume that is applied (highest priority).
+            var globalVolume = FindAll<Volume>().Where(v => v.isActiveAndEnabled && v.isGlobal)
+                                                .OrderByDescending(v => v.priority).FirstOrDefault();
             if (data.renderPostProcessing)
-                s.Add(Level.Good, "Post-processing", "On", "The camera shows effects from Volumes (bloom, tonemapping...).");
+                s.Add(Level.Good, "Post-processing", globalVolume != null && globalVolume.sharedProfile != null ? globalVolume.sharedProfile.name : "On",
+                    "The camera shows effects from Volumes (bloom, tonemapping...).", globalVolume);
             else
                 s.Add(hasEffects ? Level.Bad : Level.Info, "Post-processing", "Off on the camera",
                     hasEffects ? "Your Volumes contain effects, but the camera's 'Post Processing' box is unticked, so you won't see them." : "No post-processing on this camera.", cam);
@@ -316,28 +409,78 @@ public class SceneStatusEditor : Editor
         return s;
     }
 
+    static string s_WaterCache;
+    static double s_WaterCacheTime = -100;
+
+    /// <summary>Names of installed water packages that need the opaque and depth textures (null if none).</summary>
+    static string WaterPackages()
+    {
+        if (EditorApplication.timeSinceStartup - s_WaterCacheTime < 30) return s_WaterCache;
+        s_WaterCacheTime = EditorApplication.timeSinceStartup;
+
+        var found = new List<string>();
+        bool kws = false, kws2 = false, ram = false;
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            Type[] types;
+            try { types = asm.GetTypes(); } catch { continue; }
+            foreach (var t in types)
+            {
+                string n = t.FullName ?? "";
+                if (n.StartsWith("KWS2") || n.Contains(".KWS2")) kws2 = true;
+                else if (n.StartsWith("KWS.") || n.Contains(".KWS.") || n == "KWS") kws = true;
+                if (t.Name == "RamSpline" || t.Name == "LakePolygon" || t.Name == "RamTerrainManager") ram = true;
+            }
+        }
+        foreach (var g in AssetDatabase.FindAssets("t:Folder"))
+        {
+            string p = AssetDatabase.GUIDToAssetPath(g).ToLowerInvariant();
+            string leaf = System.IO.Path.GetFileName(p);
+            if (leaf == "kws2" || p.Contains("kws2")) kws2 = true;
+            else if (leaf == "kws" || p.Contains("kriptofx/watersystem")) kws = true;
+            if (leaf.Contains("r.a.m") || p.Contains("river auto material")) ram = true;
+        }
+        if (kws) found.Add("KWS");
+        if (kws2) found.Add("KWS2");
+        if (ram) found.Add("R.A.M 3");
+        s_WaterCache = found.Count > 0 ? string.Join(" / ", found) : null;
+        return s_WaterCache;
+    }
+
     // ----------------------------------------------------------------- audio
 
     Section AudioSection(Camera cam)
     {
-        var s = new Section { title = "Audio", intro = "The Audio Listener is your ears. There must be exactly one, on the VR camera." };
+        var s = new Section { title = "Audio" };
         var listeners = FindAll<AudioListener>().Where(l => l.isActiveAndEnabled).ToArray();
         if (listeners.Length == 0)
-            s.Add(Level.Bad, "Audio Listener", "None active", "Without an Audio Listener you hear nothing. Add one to the Main Camera.");
+            s.Add(Level.Bad, "Audio Listener", "None active", "Without an Audio Listener you hear nothing. Add one to the XR camera.");
         else if (listeners.Length > 1)
             s.Add(Level.Warn, "Audio Listener", $"{listeners.Length} active: " + string.Join(", ", listeners.Select(l => l.name)),
-                "Unity can only use one and logs a warning every frame. Keep only the one on the VR camera.", listeners[1]);
+                "Unity can only use one and logs a warning every frame. Keep only the one on the XR camera.", listeners[1]);
         else
         {
             bool onCam = cam != null && listeners[0].gameObject == cam.gameObject;
-            s.Add(onCam ? Level.Good : Level.Warn, "Audio Listener", listeners[0].name + (onCam ? " (on the VR camera)" : ""),
-                onCam ? "Sound is heard from your head position." : "It should sit on the VR camera so sounds move with your head.", listeners[0]);
+            s.Add(onCam ? Level.Good : Level.Warn, "Audio Listener", onCam ? "XR camera" : listeners[0].name,
+                onCam ? "Sound is heard from your head position." : "It should sit on the XR camera so sounds move with your head.", listeners[0]);
         }
 
-        var sources = FindAll<AudioSource>().Where(a => a.isActiveAndEnabled).ToArray();
-        int spatial = sources.Count(a => a.spatialBlend > 0.5f);
-        s.Add(Level.Info, "Audio sources", $"{sources.Length} ({spatial} 3D, {sources.Length - spatial} 2D)",
+        // Every object that plays sound, each with its own Select button.
+        var sources = FindAll<AudioSource>().Where(a => a.gameObject.scene.IsValid()).OrderBy(a => a.name).ToArray();
+        s.Add(Level.Info, "Audio sources", sources.Length == 0 ? "None" : sources.Length.ToString(),
             "3D sounds (Spatial Blend = 1) come from their position and get louder as you approach: best for VR. 2D sounds play the same everywhere (music, narration).");
+        foreach (var a in sources)
+        {
+            bool on = a.isActiveAndEnabled;
+            string clip = "no clip";
+            if (a.clip != null)
+            {
+                string ext = System.IO.Path.GetExtension(AssetDatabase.GetAssetPath(a.clip)).TrimStart('.').ToUpperInvariant();
+                clip = a.clip.name + (ext.Length > 0 ? " · " + ext : "");
+            }
+            s.Add(on ? Level.Info : Level.Off, "   " + a.name,
+                (a.spatialBlend > 0.5f ? "3D" : "2D") + " · " + clip + (on ? "" : " · off"), null, a).plain = true;
+        }
         return s;
     }
 
@@ -345,7 +488,7 @@ public class SceneStatusEditor : Editor
 
     Section LocomotionSection(XROrigin origin)
     {
-        var s = new Section { title = "Locomotion", intro = "Ways the player can move. Green = active, grey = switched off." };
+        var s = new Section { title = "Locomotion" };
         var providers = origin != null ? origin.GetComponentsInChildren<LocomotionProvider>(true) : FindAll<LocomotionProvider>();
         if (providers.Length == 0)
         {
@@ -364,8 +507,10 @@ public class SceneStatusEditor : Editor
                     if (!stickUse.TryGetValue(st, out var users)) stickUse[st] = users = new List<string>();
                     users.Add(label);
                 }
-            string state = on && Application.isPlaying ? $" · {p.locomotionState}" : "";
-            s.Add(on ? Level.Good : Level.Off, label, (on ? "On" + state : "Off") + " — " + detail, null, p);
+            string state = on && Application.isPlaying && p.locomotionState == LocomotionState.Moving ? "; moving" : "";
+            bool gravityOff = IsType(p, "GravityProvider") && !Bool(new SerializedObject(p), "m_UseGravity");
+            string tip = string.IsNullOrEmpty(detail) ? null : char.ToUpper(detail[0]) + detail.Substring(1);
+            s.Add(on && !gravityOff ? Level.Good : Level.Off, label, Short(p) + state, tip, p);
         }
 
         foreach (var kv in stickUse.Where(k => k.Value.Count > 1))
@@ -439,6 +584,43 @@ public class SceneStatusEditor : Editor
         return ObjectNames.NicifyVariableName(p.GetType().Name);
     }
 
+    /// <summary>Very short description for the middle column, e.g. "Left joystick; 2.5 m/s".</summary>
+    static string Short(LocomotionProvider p)
+    {
+        var so = new SerializedObject(p);
+        if (IsType(p, "SwimLocomotionProvider")) return "Both grips; in Water";
+        if (IsType(p, "ContinuousMoveProvider"))
+            return $"{Joystick(Sticks(so, "m_LeftHandMoveInput", "m_RightHandMoveInput"))}; {Float(so, "m_MoveSpeed"):0.#} m/s";
+        if (IsType(p, "ContinuousTurnProvider"))
+            return $"{Joystick(Sticks(so, "m_LeftHandTurnInput", "m_RightHandTurnInput"))}; {Float(so, "m_TurnSpeed"):0}°/s";
+        if (IsType(p, "SnapTurnProvider"))
+            return $"{Joystick(Sticks(so, "m_LeftHandTurnInput", "m_RightHandTurnInput"))}; {Float(so, "m_TurnAmount"):0}°";
+        if (IsType(p, "TwoHandedGrabMoveProvider")) return "Both grips";
+        if (IsType(p, "GrabMoveProvider"))
+        {
+            var ctrl = so.FindProperty("m_ControllerTransform");
+            string n = ctrl != null && ctrl.objectReferenceValue != null ? ctrl.objectReferenceValue.name : "";
+            return n.Contains("Left") ? "Left grip" : n.Contains("Right") ? "Right grip" : "Grip";
+        }
+        if (IsType(p, "ClimbProvider")) return "Grip on climbables";
+        if (IsType(p, "JumpProvider")) return $"{JumpButtonShort(so)}; {Float(so, "m_JumpHeight"):0.##} m";
+        return "";
+    }
+
+    static string Joystick(string[] sticks) =>
+        sticks.Length == 0 ? "No joystick" : sticks.Length == 2 ? "Both joysticks" : sticks[0] == "left stick" ? "Left joystick" : "Right joystick";
+
+    static string JumpButtonShort(SerializedObject so)
+    {
+        string b = JumpButton(so);
+        if (b.Contains("A button")) return "Right button A";
+        if (b.Contains("B button")) return "Right button B";
+        if (b.Contains("X button")) return "Left button X";
+        if (b.Contains("Y button")) return "Left button Y";
+        return b;
+    }
+
+
     static string[] Sticks(SerializedObject so, string left, string right)
     {
         var l = new List<string>();
@@ -482,7 +664,7 @@ public class SceneStatusEditor : Editor
 
     Section SunSection(UniversalRenderPipelineAsset urp)
     {
-        var s = new Section { title = "Directional light (sun)", intro = "The main light of the scene. Its colour = Filter colour × Temperature." };
+        var s = new Section { title = "Directional light (sun)" };
         var suns = FindAll<Light>().Where(l => l.type == LightType.Directional).ToArray();
         var active = suns.Where(l => l.isActiveAndEnabled).ToArray();
         if (active.Length == 0)
@@ -504,16 +686,16 @@ public class SceneStatusEditor : Editor
         s.Add(Level.Info, "Intensity", sun.intensity.ToString("0.##"));
 
         Color filter = sun.color;
-        s.Add(Level.Info, "Filter colour", "#" + ColorUtility.ToHtmlStringRGB(filter), "The colour tint of the light (Light > Color / Filter).", null, filter);
+        s.Add(Level.Info, "Filter colour", "", "The colour tint of the light (Light > Color / Filter).", null, filter);
 
         bool tempOn = GraphicsSettings.lightsUseColorTemperature && sun.useColorTemperature;
         if (tempOn)
         {
             Color tempColor = Mathf.CorrelatedColorTemperatureToRGB(sun.colorTemperature);
-            s.Add(Level.Info, "Temperature", $"{sun.colorTemperature:0} K — {Kelvin(sun.colorTemperature)}",
+            s.Add(Level.Info, "Temperature", Kelvin(sun.colorTemperature),
                 "Lower Kelvin = warmer/orange (sunset ≈ 2000-3000 K), 6500 K = neutral daylight, higher = cooler/blue.", null, tempColor);
             Color result = new Color(filter.r * tempColor.r, filter.g * tempColor.g, filter.b * tempColor.b);
-            s.Add(Level.Info, "Resulting colour", "#" + ColorUtility.ToHtmlStringRGB(result), "Filter × Temperature: the colour the light actually has.", null, result);
+            s.Add(Level.Info, "Resulting colour", "", "Filter × Temperature: the colour the light actually has.", null, result);
         }
         else
             s.Add(Level.Off, "Temperature", "Not used",
@@ -523,18 +705,18 @@ public class SceneStatusEditor : Editor
         switch (sun.shadows)
         {
             case LightShadows.None:
-                s.Add(Level.Warn, "Shadows", "None", "Objects without shadows look like they float. Set Shadow Type to Soft Shadows.", sun);
+                s.Add(Level.Warn, "Shadows", "None", "Objects without shadows look like they float. Set Shadow Type to Soft Shadows.");
                 break;
             case LightShadows.Hard:
-                s.Add(Level.Info, "Shadows", "Hard shadows", "Sharp-edged shadows. Soft shadows look more natural.", sun);
+                s.Add(Level.Info, "Shadows", "Hard shadows", "Sharp-edged shadows. Soft shadows look more natural.");
                 break;
             default:
                 s.Add(pipelineSoft ? Level.Good : Level.Warn, "Soft shadows", pipelineSoft ? "Activated" : "Light asks for soft shadows, but they are disabled in the pipeline asset",
-                    pipelineSoft ? "Smooth shadow edges." : "Enable 'Soft Shadows' in the URP asset (Lighting/Shadows), otherwise shadows render hard.", pipelineSoft ? (Object)sun : urp);
+                    pipelineSoft ? "Smooth shadow edges." : "Enable 'Soft Shadows' in the URP asset (Lighting/Shadows), otherwise shadows render hard.", pipelineSoft ? null : urp);
                 break;
         }
         if (urp != null && sun.shadows != LightShadows.None)
-            s.Add(Level.Info, "Shadow distance", $"{urp.shadowDistance:0} m", "Shadows are only drawn up to this distance from the camera. Smaller = sharper and cheaper.", urp);
+            s.Add(Level.Info, "Shadow distance", $"{urp.shadowDistance:0} m", "Shadows are only drawn up to this distance from the camera. Smaller = sharper and cheaper.");
         return s;
     }
 
@@ -545,11 +727,11 @@ public class SceneStatusEditor : Editor
 
     Section VolumeSection(Camera cam)
     {
-        var s = new Section { title = "Post-processing volumes", intro = "Volumes add screen effects (bloom, colour grading...). Global = everywhere, Local = only inside its collider." };
+        var s = new Section { title = "Post-processing volumes" };
         var vols = FindAll<Volume>();
         if (vols.Length == 0)
         {
-            s.Add(Level.Info, "Volumes", "None", "No post-processing in this scene.");
+            s.Add(Level.Info, "Volumes", "None");
             return s;
         }
 
@@ -561,24 +743,24 @@ public class SceneStatusEditor : Editor
         {
             bool on = v.isActiveAndEnabled;
             string profile = v.sharedProfile != null ? v.sharedProfile.name : "no profile";
-            string effects = v.sharedProfile == null ? "-" :
-                string.Join(", ", v.sharedProfile.components.Select(c => ObjectNames.NicifyVariableName(c.GetType().Name) + (c.active ? "" : " (off)")));
-            string tag = v == winner ? "  ★ applied" : "";
             s.Add(on ? Level.Good : Level.Off, v.name,
-                $"{(on ? "Active" : "Off")}, {(v.isGlobal ? "Global" : "Local")}, priority {v.priority:0.#}, weight {v.weight:0.##}, profile '{profile}': {effects}{tag}",
-                v == winner ? "The highest-priority active global volume. Where volumes change the same setting, this one wins." : null, v);
+                $"{(v.isGlobal ? "Global" : "Local")} · {profile}" + (v == winner && vols.Length > 1 ? "  ★" : ""), null, v);
 
-            if (on && v.sharedProfile != null)
-                foreach (var c in v.sharedProfile.components.Where(c => c.active && uncomfortable.Contains(c.GetType().Name)))
-                    s.Add(Level.Warn, "VR comfort", $"{ObjectNames.NicifyVariableName(c.GetType().Name)} in '{profile}'",
-                        "This effect can cause discomfort or blur in a headset. Usually avoided in VR.", v);
+            if (v.sharedProfile == null) continue;
+            foreach (var c in v.sharedProfile.components)
+            {
+                string effect = ObjectNames.NicifyVariableName(c.GetType().Name);
+                bool uncomfortableOn = on && c.active && uncomfortable.Contains(c.GetType().Name);
+                s.Add(uncomfortableOn ? Level.Warn : (on && c.active ? Level.Good : Level.Off), "      " + effect,
+                    uncomfortableOn ? "can cause discomfort in VR" : "");
+            }
         }
 
         if (cam != null)
         {
             var data = cam.GetUniversalAdditionalCameraData();
             if (!data.renderPostProcessing && winner != null)
-                s.Add(Level.Bad, "Camera", "Post Processing is off on the VR camera", "Tick 'Post Processing' on the camera, otherwise none of these effects are visible.", cam);
+                s.Add(Level.Bad, "Camera", "Post Processing is off on the VR camera", null, cam);
         }
         return s;
     }
@@ -587,10 +769,10 @@ public class SceneStatusEditor : Editor
 
     Section HandsSection(XROrigin origin)
     {
-        var s = new Section { title = "Hands & interaction", intro = "Which interactors each hand has. Direct = touch & grip, Poke = fingertip press, Ray = point from a distance." };
+        var s = new Section { title = "Hands & interaction" };
         if (origin == null)
         {
-            s.Add(Level.Bad, "XR Origin", "None found", "Add an XR Origin (XR Rig) to the scene.");
+            s.Add(Level.Bad, "XR Origin", "None found");
             return s;
         }
 
@@ -600,29 +782,20 @@ public class SceneStatusEditor : Editor
             var mine = interactors.Where(i => i.handedness == hand).ToArray();
             string side = hand == InteractorHandedness.Left ? "Left hand" : "Right hand";
             var activeKinds = mine.Where(i => i.isActiveAndEnabled).Select(i => Kind(i, out _)).ToArray();
-            bool hasRay = activeKinds.Any(k => k.StartsWith("Ray") || k.StartsWith("Near-Far"));
-
             s.Add(activeKinds.Length > 0 ? Level.Good : Level.Bad, side,
-                activeKinds.Length > 0 ? string.Join(" + ", activeKinds) : "No active interactor",
-                activeKinds.Length == 0 ? "This hand can't interact with anything." :
-                hasRay ? "This hand can reach far objects with a ray." : "Only close-range interaction: no ray for far objects or UI.");
+                activeKinds.Length > 0 ? string.Join(" + ", activeKinds) : "No active interactor");
 
             foreach (var i in mine)
-            {
-                string kind = Kind(i, out string what);
-                bool on = i.isActiveAndEnabled;
-                s.Add(on ? Level.Good : Level.Off, "   " + kind, (on ? "On" : "Off") + $" — {what} Layers: {LayerNames(i.interactionLayers)}.", null, i);
-            }
+                s.Add(i.isActiveAndEnabled ? Level.Good : Level.Off, "   " + Kind(i, out _),
+                    "Layers: " + LayerNames(i.interactionLayers), null, i);
         }
 
-        var unassigned = interactors.Where(i => i.handedness == InteractorHandedness.None).ToArray();
-        foreach (var i in unassigned)
-            s.Add(Level.Warn, Kind(i, out _), $"'{i.name}' has no Handedness set",
-                "Set Handedness (Left/Right) on the interactor so haptics and hand-specific features work.", i);
+        foreach (var i in interactors.Where(i => i.handedness == InteractorHandedness.None))
+            s.Add(Level.Warn, Kind(i, out _), $"'{i.name}' has no Handedness set", null, i);
 
         var managers = FindAll<XRInteractionManager>();
         if (managers.Length > 1)
-            s.Add(Level.Warn, "Interaction Manager", $"{managers.Length} in the scene", "Keep a single XR Interaction Manager.", managers[1]);
+            s.Add(Level.Warn, "Interaction Manager", $"{managers.Length} in the scene", null, managers[1]);
         return s;
     }
 
@@ -654,7 +827,7 @@ public class SceneStatusEditor : Editor
 
     Section LightsSection(Camera cam, UniversalRenderPipelineAsset urp)
     {
-        var s = new Section { title = "Lights & Forward+", intro = "Real-time lights cost GPU time, and VR draws everything twice (one image per eye)." };
+        var s = new Section { title = "Lights & Forward+" };
         var lights = FindAll<Light>();
         var active = lights.Where(l => l.isActiveAndEnabled).ToArray();
         var extra = active.Where(l => l.type != LightType.Directional && l.lightmapBakeType != LightmapBakeType.Baked).ToArray();
@@ -664,38 +837,46 @@ public class SceneStatusEditor : Editor
         int limit = UniversalRenderPipeline.maxVisibleAdditionalLights;
 
         if (mode == "ForwardPlus")
-            s.Add(Level.Good, "Rendering path", "Forward+",
-                $"No per-object light limit: every object can receive all nearby lights. Up to {limit} extra lights can be visible per camera.", urp);
+            s.Add(Level.Good, "Rendering path", "Forward+", null, urp);
         else if (mode == "Forward")
-            s.Add(Level.Info, "Rendering path", "Forward",
-                $"Each object receives at most {(urp != null ? urp.maxAdditionalLightsCount : 4)} extra lights (Per Object Limit). Switch the renderer to Forward+ if you need many lights.", urp);
+            s.Add(Level.Info, "Rendering path", $"Forward (max {(urp != null ? urp.maxAdditionalLightsCount : 4)} extra lights per object)", null, urp);
         else
             s.Add(Level.Info, "Rendering path", mode, null, urp);
 
         if (urp != null && urp.additionalLightsRenderingMode == LightRenderingMode.Disabled)
-            s.Add(Level.Bad, "Additional lights", "Disabled in the pipeline asset", "Spot and point lights won't light anything. Set Additional Lights to Per Pixel in the URP asset.", urp);
+            s.Add(Level.Bad, "Additional lights", "Disabled in the pipeline asset", null, urp);
 
         int used = extra.Length;
-        int remaining = limit - used;
         Level level = used > limit ? Level.Bad : used > limit * 0.75f ? Level.Warn : Level.Good;
-        s.Add(level, "Real-time lights", $"{active.Count(l => l.type == LightType.Directional)} directional + {used} extra · {Mathf.Max(0, remaining)} of {limit} remaining",
-            "Worst case: only lights the camera can see actually count. Even below the limit, each real-time light adds cost, so prefer few lights with a short Range.");
+        s.Add(Level.Info, "Real-time lights", $"{active.Count(l => l.type == LightType.Directional)} directional + {used} extra");
+        s.Add(level, "Remaining", $"{Mathf.Max(0, limit - used)} of {limit}");
         if (baked.Length > 0)
-            s.Add(Level.Info, "Baked lights", baked.Length.ToString(), "Baked lights are free at runtime: they are stored in lightmaps (only after you bake).");
+            s.Add(Level.Info, "Baked lights", baked.Length.ToString());
 
         int shadowCasters = extra.Count(l => l.shadows != LightShadows.None);
-        s.Add(shadowCasters > 4 ? Level.Warn : Level.Info, "Extra lights with shadows", shadowCasters.ToString(),
-            "Each shadow-casting spot/point light draws the scene again from its own view. Keep this number small in VR.");
+        s.Add(shadowCasters > 4 ? Level.Warn : Level.Info, "Extra lights with shadows", shadowCasters.ToString());
 
+        return s;
+    }
+
+    /// <summary>Every light in the scene with its values (separate from the light settings).</summary>
+    Section LightListSection()
+    {
+        var s = new Section { title = "Lights" };
+        var lights = FindAll<Light>();
+        if (lights.Length == 0) { s.Add(Level.Info, "Lights", "None"); return s; }
         foreach (var l in lights.OrderByDescending(l => l.isActiveAndEnabled).ThenBy(l => l.type))
         {
             bool on = l.isActiveAndEnabled;
-            bool hugeRange = l.type != LightType.Directional && l.range > 50f;
-            string range = l.type == LightType.Directional ? "" : l.range >= 1000f ? $", range {l.range:N0} m" : $", range {l.range:0.#} m";
-            s.Add(!on ? Level.Off : hugeRange ? Level.Warn : Level.Info, "   " + l.name,
-                $"{(on ? "" : "Off · ")}{l.type}, {l.lightmapBakeType}, intensity {l.intensity:0.##}{range}, shadows {l.shadows}",
-                hugeRange && on ? "Very large Range: the light touches (and costs time on) every object in that radius. Set it just large enough to reach what it should light." : null,
-                l, l.color);
+            Level info = on ? Level.Info : Level.Off;
+            bool hugeRange = on && l.type != LightType.Directional && l.range > 50f;
+            // One line with the light's name (and the only Select button), then its values.
+            s.Add(hugeRange ? Level.Warn : info, l.name,
+                $"{l.type} · {l.lightmapBakeType}" + (on ? "" : " · off") + (hugeRange ? " · very large range" : ""), null, l, l.color);
+            s.Add(info, "", $"Intensity: {l.intensity:0.##}");
+            if (l.type != LightType.Directional)
+                s.Add(info, "", "Range: " + (l.range >= 1000f ? $"{l.range:N0} m" : $"{l.range:0.#} m"));
+            s.Add(info, "", $"Shadows: {l.shadows}");
         }
         return s;
     }
@@ -721,19 +902,27 @@ public class SceneStatusEditor : Editor
 
     Section InteractablesSection()
     {
-        var s = new Section { title = "Scene interactables", intro = "Objects the hands can use. An object only reacts if a hand interactor shares one of its interaction layers." };
+        var s = new Section { title = "Scene interactables" };
         var all = FindAll<XRBaseInteractable>().Where(i => i.gameObject.scene.IsValid()).ToArray();
         var sockets = FindAll<XRSocketInteractor>();
         var handInteractors = FindAll<XRBaseInteractor>().Where(i => !(i is XRSocketInteractor) && i.isActiveAndEnabled).ToArray();
         int handMask = handInteractors.Aggregate(0, (m, i) => m | i.interactionLayers.value);
         int pokeMask = handInteractors.Where(i => IsType(i, "XRPokeInteractor")).Aggregate(0, (m, i) => m | i.interactionLayers.value);
 
+        // Totals: only the kinds that are actually used.
         int grab = all.Count(i => i is XRGrabInteractable);
         int poke = all.Count(i => i.GetComponent("XRPokeFilter") != null);
         int climb = all.Count(i => IsType(i, "ClimbInteractable"));
         int teleport = all.Count(i => IsType(i, "BaseTeleportationInteractable"));
         int other = all.Length - grab - poke - climb - teleport;
-        s.Add(Level.Info, "Totals", $"{grab} grabbable · {poke} poke buttons · {climb} climbable · {teleport} teleport · {other} other · {sockets.Length} sockets");
+        var parts = new List<string>();
+        if (grab > 0) parts.Add($"{grab} grabbable");
+        if (poke > 0) parts.Add($"{poke} poke button{(poke > 1 ? "s" : "")}");
+        if (climb > 0) parts.Add($"{climb} climbable");
+        if (teleport > 0) parts.Add($"{teleport} teleport");
+        if (other > 0) parts.Add($"{other} other");
+        if (sockets.Length > 0) parts.Add($"{sockets.Length} socket{(sockets.Length > 1 ? "s" : "")}");
+        s.Add(Level.Info, "Totals", parts.Count > 0 ? string.Join(" · ", parts) : "None");
 
         foreach (var i in all.OrderBy(i => i.name))
         {
@@ -746,14 +935,59 @@ public class SceneStatusEditor : Editor
             bool isPoke = i.GetComponent("XRPokeFilter") != null;
             bool reachable = isPoke ? (mask & pokeMask) != 0 : (mask & handMask) != 0;
             bool hasCollider = i.GetComponentsInChildren<Collider>(true).Length > 0;
+            bool on = i.isActiveAndEnabled;
 
-            Level level = !i.isActiveAndEnabled ? Level.Off : !hasCollider || !reachable ? Level.Bad : Level.Good;
-            string tip = !hasCollider ? "No collider: hands can't detect this object. Add a collider."
-                : !reachable ? (isPoke ? "No poke interactor (fingertip) uses its interaction layer, so it can't be pressed."
-                                       : "No hand interactor uses its interaction layer, so it can't be touched or grabbed.")
-                : null;
-            s.Add(level, "   " + i.name, $"{kind} — layers: {LayerNames(i.interactionLayers)}" + (i.isActiveAndEnabled ? "" : " (off)"), tip, i);
+            string problem = !hasCollider ? "  (no collider)" : !reachable ? "  (no hand uses its layer)" : "";
+            Level level = !on ? Level.Off : problem.Length > 0 ? Level.Bad : Level.Good;
+            s.Add(level, "   " + i.name, kind + (on ? "" : " · off") + problem, null, i);
+            s.Add(on ? Level.Info : Level.Off, "", "Layers: " + LayerNames(i.interactionLayers));
         }
         return s;
     }
+
+    // ------------------------------------------------------- imported models
+
+    const string k_ModelsTitle = "Imported models (FBX)";
+
+    static readonly string[] k_ModelExt = { ".fbx", ".obj", ".blend", ".dae", ".3ds", ".max", ".ma", ".mb" };
+
+    static bool IsModelPath(string path) =>
+        !string.IsNullOrEmpty(path) && k_ModelExt.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant());
+
+    /// <summary>True if this object is (part of) an instance of an imported model file such as an FBX.</summary>
+    static bool IsFromModelFile(GameObject go)
+    {
+        var root = PrefabUtility.GetOutermostPrefabInstanceRoot(go);
+        if (root != null && IsModelPath(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(root))) return true;
+        var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(go);
+        return source != null && IsModelPath(AssetDatabase.GetAssetPath(source));
+    }
+
+    /// <summary>Models (FBX...) placed in the scene, flagging those without any collider.</summary>
+    Section ModelsSection(XROrigin origin)
+    {
+        var s = new Section { title = k_ModelsTitle };
+        var roots = new Dictionary<GameObject, string>();
+
+        void Consider(Component c, Mesh mesh)
+        {
+            if (mesh == null || !c.gameObject.activeInHierarchy) return;
+            if (origin != null && c.transform.IsChildOf(origin.transform)) return;   // hand models etc.
+            string path = AssetDatabase.GetAssetPath(mesh);
+            if (!IsModelPath(path)) return;
+            var root = PrefabUtility.GetOutermostPrefabInstanceRoot(c.gameObject) ?? c.gameObject;
+            if (!roots.ContainsKey(root)) roots[root] = System.IO.Path.GetFileName(path);
+        }
+        foreach (var mf in FindAll<MeshFilter>()) Consider(mf, mf.sharedMesh);
+        foreach (var sm in FindAll<SkinnedMeshRenderer>()) Consider(sm, sm.sharedMesh);
+
+        var missing = roots.Keys.Where(r => r.GetComponentsInChildren<Collider>(true).Length == 0)
+                                .OrderBy(r => r.name).ToList();
+        s.Add(missing.Count > 0 ? Level.Info : Level.Good, "Models in scene",
+            roots.Count == 0 ? "None" : $"{roots.Count} · {missing.Count} without collider");
+        foreach (var r in missing)
+            s.Add(Level.Warn, "   " + r.name, "No collider", null, r);
+        return s;
+    }
+
 }
