@@ -13,8 +13,14 @@ using UnityEngine;
 [AddComponentMenu("VR Helpers/Sun Controller")]
 public class SunController : MonoBehaviour
 {
-    public enum City { Taipei, Taichung, Kaohsiung, Tokyo, Hokkaido, London, Antarctica }
-    public enum Period { OneDay, OneWeek, OneMonth }
+    public enum City { Taichung, Taipei, Kaohsiung, Tokyo, Sapporo, London, Antarctica }
+    public enum Period
+    {
+        [InspectorName("3 hours")] Hours3,
+        [InspectorName("6 hours")] Hours6,
+        [InspectorName("12 hours")] Hours12,
+        [InspectorName("24 hours")] Hours24,
+    }
 
     public struct Place
     {
@@ -29,7 +35,7 @@ public class SunController : MonoBehaviour
         new Place("Taichung", 24.148f, 120.674f, 8f),
         new Place("Kaohsiung", 22.627f, 120.301f, 8f),
         new Place("Tokyo", 35.676f, 139.650f, 9f),
-        new Place("Hokkaido (Sapporo)", 43.062f, 141.354f, 9f),
+        new Place("Sapporo", 43.062f, 141.354f, 9f),
         new Place("London", 51.507f, -0.128f, 0f),
         new Place("Antarctica (McMurdo Station)", -77.846f, 166.676f, 12f),
     };
@@ -51,7 +57,7 @@ public class SunController : MonoBehaviour
     [Tooltip("How many real minutes the simulated period takes.")]
     [Range(1f, 5f)] public float durationMinutes = 1f;
     [Tooltip("How much simulated time passes during that duration.")]
-    public Period simulatedPeriod = Period.OneDay;
+    public Period simulatedPeriod = Period.Hours24;
     [Tooltip("Start again at the beginning when the period ends.")]
     public bool loop = true;
 
@@ -189,12 +195,13 @@ public class SunController : MonoBehaviour
     /// <summary>Restart the animation from the chosen date and time.</summary>
     public void RestartAnimation() => m_ElapsedHours = 0;
 
-    double SpanHours()
+    public double SpanHours()
     {
         switch (simulatedPeriod)
         {
-            case Period.OneWeek: return 7 * 24;
-            case Period.OneMonth: return DateTime.DaysInMonth(k_Year, month) * 24;
+            case Period.Hours3: return 3;
+            case Period.Hours6: return 6;
+            case Period.Hours12: return 12;
             default: return 24;
         }
     }

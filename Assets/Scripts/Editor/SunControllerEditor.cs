@@ -96,7 +96,7 @@ public class SunControllerEditor : Editor
 
             if (sun.animate)
             {
-                double periodHours = sun.simulatedPeriod == SunController.Period.OneDay ? 24 : sun.simulatedPeriod == SunController.Period.OneWeek ? 168 : 30 * 24;
+                double periodHours = sun.SpanHours();
                 double hoursPerSecond = periodHours / (sun.durationMinutes * 60.0);
                 EditorGUILayout.LabelField("Speed", $"1 real second ≈ {hoursPerSecond * 60:0} simulated minutes");
             }
