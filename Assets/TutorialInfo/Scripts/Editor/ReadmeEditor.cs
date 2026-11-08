@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEditor;
@@ -55,6 +55,7 @@ public class ReadmeEditor : Editor
     {
         if (!SessionState.GetBool(s_ShowedReadmeSessionStateName, false))
         {
+            OpenMainSceneIfEmpty();
             var readme = SelectReadme();
             SessionState.SetBool(s_ShowedReadmeSessionStateName, true);
 
@@ -62,6 +63,23 @@ public class ReadmeEditor : Editor
             {
                 LoadLayout();
                 readme.loadedLayout = true;
+            }
+        }
+    }
+
+    // On a fresh copy of the project (e.g. downloaded from GitHub) Unity starts with an empty
+    // Untitled scene, because the last opened scene is remembered in the Library folder.
+    // In that case open the main scene (the first scene in Build Settings).
+    static void OpenMainSceneIfEmpty()
+    {
+        var active = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+        if (!string.IsNullOrEmpty(active.path) || active.isDirty || EditorApplication.isPlayingOrWillChangePlaymode) return;
+        foreach (var scene in EditorBuildSettings.scenes)
+        {
+            if (scene.enabled && File.Exists(scene.path))
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scene.path);
+                return;
             }
         }
     }
@@ -141,7 +159,7 @@ public class ReadmeEditor : Editor
             {
                 if (LinkLabel(new GUIContent(section.linkText)))
                 {
-                    Application.OpenURL(section.url);
+                    OpenLink(section.url);
                 }
             }
 
@@ -223,6 +241,18 @@ public class ReadmeEditor : Editor
         m_ButtonStyle.fontStyle = FontStyle.Bold;
 
         m_Initialized = true;
+    }
+
+    // A link to a scene (a path ending in .unity) opens that scene; anything else opens in the browser.
+    static void OpenLink(string url)
+    {
+        if (!string.IsNullOrEmpty(url) && url.EndsWith(".unity"))
+        {
+            if (UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene(url);
+            return;
+        }
+        Application.OpenURL(url);
     }
 
     bool LinkLabel(GUIContent label, params GUILayoutOption[] options)
