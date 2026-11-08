@@ -2050,6 +2050,14 @@ MonoBehaviour:
         m_Groups: 
         m_Action: Jump
         m_Flags: 0
+      - m_Name: 
+        m_Id: 3dea212e-c7bf-4f57-840d-237091daea28
+        m_Path: <ViveController>{RightHand}/trackpadClicked
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Jump
+        m_Flags: 0
       m_Flags: 0
       m_Priority: 0
     m_InputActionValue:
