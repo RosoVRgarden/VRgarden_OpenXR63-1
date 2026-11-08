@@ -772,17 +772,23 @@ public class SceneStatusEditor : Editor
         {
             bool on = v.isActiveAndEnabled;
             string profile = v.sharedProfile != null ? v.sharedProfile.name : "no profile";
-            s.Add(on ? Level.Good : Level.Off, v.name,
-                (v.isGlobal ? "Global" : "Local") + (v == winner && vols.Length > 1 ? "  ★" : ""), $"Profile: {profile}", v);
+            var effects = new List<string>();
+            var risky = new List<string>();
+            if (v.sharedProfile != null)
+                foreach (var c in v.sharedProfile.components.Where(c => c.active))
+                {
+                    string effect = ObjectNames.NicifyVariableName(c.GetType().Name);
+                    var tm = c as Tonemapping;
+                    if (tm != null) effect += " (" + (tm.mode.value == TonemappingMode.ACES ? "ACES" : tm.mode.value.ToString()) + ")";
+                    effects.Add(effect);
+                    if (uncomfortable.Contains(c.GetType().Name)) risky.Add(effect);
+                }
 
-            if (v.sharedProfile == null) continue;
-            foreach (var c in v.sharedProfile.components)
-            {
-                string effect = ObjectNames.NicifyVariableName(c.GetType().Name);
-                bool uncomfortableOn = on && c.active && uncomfortable.Contains(c.GetType().Name);
-                s.Add(uncomfortableOn ? Level.Warn : (on && c.active ? Level.Good : Level.Off), "      " + effect,
-                    uncomfortableOn ? "can cause discomfort in VR" : "");
-            }
+            string value = v.sharedProfile == null ? "No profile" : effects.Count > 0 ? string.Join("; ", effects) : "No effects";
+            s.Add(on ? Level.Good : Level.Off, v.name + (v == winner && vols.Length > 1 ? "  ★" : ""), value, $"Profile: {profile}", v);
+            if (on)
+                foreach (var r in risky)
+                    s.Add(Level.Warn, "      " + r, "can cause discomfort in VR");
         }
 
         if (cam != null)
@@ -972,7 +978,7 @@ public class SceneStatusEditor : Editor
             string problem = !hasCollider ? "  (no collider)" : !reachable ? "  (no hand uses its layer)" : "";
             Level level = !on ? Level.Off : problem.Length > 0 ? Level.Bad : Level.Good;
             s.Add(level, "   " + i.name, kind + (on ? "" : " · off") + problem, null, i);
-            s.Add(on ? Level.Info : Level.Off, "", "Layers: " + LayerNames(i.interactionLayers));
+            s.Add(on ? Level.Info : Level.Off, "", LayerNames(i.interactionLayers));
         }
         return s;
     }

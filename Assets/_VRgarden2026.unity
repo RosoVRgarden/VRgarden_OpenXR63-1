@@ -1048,7 +1048,7 @@ GameObject:
   - component: {fileID: 249521206}
   - component: {fileID: 249521205}
   m_Layer: 0
-  m_Name: Spot Light (3)
+  m_Name: Presence Light
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1063,7 +1063,7 @@ Transform:
   m_GameObject: {fileID: 249521203}
   serializedVersion: 2
   m_LocalRotation: {x: 0.72798574, y: -0.004113383, z: 0.004367982, w: 0.68556607}
-  m_LocalPosition: {x: -1.285472, y: 8.91563, z: -22.548504}
+  m_LocalPosition: {x: -2.72, y: 8.91563, z: -23}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1109,7 +1109,7 @@ Light:
   serializedVersion: 12
   m_Type: 0
   m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_Intensity: 14.1
+  m_Intensity: 3.7
   m_Range: 4.25
   m_SpotAngle: 62.935997
   m_InnerSpotAngle: 21.80208
@@ -4359,7 +4359,7 @@ GameObject:
   - component: {fileID: 1429479046}
   - component: {fileID: 1429479045}
   m_Layer: 0
-  m_Name: Spot Light (2)
+  m_Name: Desk Light 2
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -4468,7 +4468,7 @@ Transform:
   m_GameObject: {fileID: 1429479044}
   serializedVersion: 2
   m_LocalRotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: -4.9877067, y: 9.295403, z: -19.650537}
+  m_LocalPosition: {x: -1.21, y: 9.3, z: -20}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5580,7 +5580,7 @@ GameObject:
   - component: {fileID: 1666107700}
   - component: {fileID: 1666107699}
   m_Layer: 0
-  m_Name: Spot Light
+  m_Name: Chameleon Light
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -6034,7 +6034,7 @@ GameObject:
   - component: {fileID: 1744836941}
   - component: {fileID: 1744836940}
   m_Layer: 0
-  m_Name: Spot Light (1)
+  m_Name: Desk Light
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -6143,7 +6143,7 @@ Transform:
   m_GameObject: {fileID: 1744836939}
   serializedVersion: 2
   m_LocalRotation: {x: 0.29630548, y: 0.020668149, z: -0.0064136754, w: 0.9548481}
-  m_LocalPosition: {x: -4.9593515, y: 9.014566, z: -23.686266}
+  m_LocalPosition: {x: -4.69, y: 9.014566, z: -23.7}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

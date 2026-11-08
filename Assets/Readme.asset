@@ -13,22 +13,30 @@ MonoBehaviour:
   m_Name: Readme
   m_EditorClassIdentifier: 
   icon: {fileID: 2800000, guid: 727a75301c3d24613a3ebcec4a24c2c8, type: 3}
-  title: URP Empty Template
+  title: VRgarden2026
   sections:
-  - heading: Welcome to the Universal Render Pipeline
-    text: This template includes the settings and assets you need to start creating with the Universal Render Pipeline.
+  - heading: Welcome to VRgarden2026
+    text: This template includes the settings and assets you need to start creating your VR project with the Universal Render Pipeline.
     linkText: 
     url:
+  - heading: VRgarden Asset Library
+    text:
+    linkText: VRgarden Asset Library
+    url: https://rosovrgarden.github.io/vrgarden/
+  - heading: VRgarden Wiki
+    text:
+    linkText: VRgarden Wiki
+    url: https://github.com/RosoVRgarden/VRgarden-tutorials/wiki
+  - heading: Forum
+    text:
+    linkText: Unity Forum
+    url: https://discussions.unity.com
+  - heading: VR Documentation
+    text:
+    linkText: VR Documentation
+    url: https://docs.unity.com/en-us/engine/6000.3/manual/xr/support/vroverview
   - heading: URP Documentation
     text:
     linkText: Read more about URP
     url: https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@latest
-  - heading: Forums
-    text:
-    linkText: Get answers and support
-    url: https://forum.unity.com/forums/universal-render-pipeline.383/
-  - heading: Report bugs
-    text:
-    linkText: Submit a report
-    url: https://unity3d.com/unity/qa/bug-reporting
   loadedLayout: 1
