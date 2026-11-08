@@ -8,7 +8,7 @@ Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.0.7 or later.
 
 Thanks to Another Creative Technologist, C-Through and ValemVR for their tutorials.
 
-## Change log \
+## Change log
 
 Unity 6000.3.23 · URP (PC_RPAsset, Forward+) · XR Interaction Toolkit 3.3.2 · OpenXR
 Main scene: `Assets/VRgarden2026.unity`
