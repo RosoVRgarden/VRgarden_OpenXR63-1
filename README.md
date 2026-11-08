@@ -8,11 +8,10 @@ Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.0.7 or later.
 
 Thanks to Another Creative Technologist, C-Through and ValemVR for their tutorials.
 
-# VRgarden_OpenXR63-1 – Change log
+## Change log
 
 Unity 6000.3.23 · URP (PC_RPAsset, Forward+) · XR Interaction Toolkit 3.3.2 · OpenXR
 Main scene: `Assets/VRgarden2026.unity`
-
 ---
 
 ## MAJOR CHANGES
@@ -73,7 +72,6 @@ Main scene: `Assets/VRgarden2026.unity`
 ### 11. Timeline Clip Offset Tool rewritten
 - `Assets/Scripts/Editor/TimelineOffsetEditor.cs`: saving and Undo fixed, 'Apply to all clips' limited to the selected character, Scene-view hook always active, normal selection kept (Shift only), no constant repainting, character ignored by the click, correct track-space conversion, facing direction option, typed position, Timeline refresh, clip markers in the Scene view.
 - Fills in the character, Timeline and Playable Director automatically from the selection.
-
 ---
 
 ## MINOR CHANGES
