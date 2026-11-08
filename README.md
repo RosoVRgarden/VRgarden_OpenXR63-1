@@ -14,7 +14,7 @@ Unity 6000.3.23 · URP (PC_RPAsset, Forward+) · XR Interaction Toolkit 3.3.2 ·
 Main scene: `Assets/VRgarden2026.unity`
 ---
 
-## MAJOR CHANGES
+### MAJOR CHANGES
 
 ### 1. Swimming locomotion (breaststroke)
 - New script `Assets/Scripts/SwimLocomotionProvider.cs` (XRI 3 locomotion provider) on `XR Origin > Locomotion > Swim`.
