@@ -29,12 +29,11 @@ OpenXR · Main scene: `Assets/VRgarden2026.unity`
 ### 3. Automatic door (Door_Animation)
 - New script `Assets/Scripts/AutoDoor.cs` on a new invisible trigger `Door_Animation > Door Trigger Zone`.
 - Door opens when the Player approaches, closes once the player is a door-width past the threshold; reverses smoothly mid-swing; works after teleporting.
-- New controller `Assets/Animations/Door_Auto.controller` using the existing `Door Anim` clip (original `Door.controller` left untouched).
+- New controller `Assets/Animations/Door_Auto.controller` using the existing `Door Anim` clip.
 
 ### 4. Crank with sliding cubes
 - New scripts `Assets/Scripts/CrankWheel.cs` (grabbable crank following the hand, 3 turns, haptic ticks, 0–1 value + event) and `Assets/Scripts/CrankCubeSeparator.cs`.
 - New object `Direct Interaction > Crank` left of the cabinet at standing height (post, hub, arm, handle) with two cubes (blue/orange) behind it that slide apart when cranking clockwise and come back anticlockwise.
-- Materials: `Crank_Metal`, `Crank_Handle`, `Cube_Blue`, `Cube_Orange` in `Assets/Materials`.
 
 ### 5. Presence pad works with the CharacterController
 - `Assets/Scripts/PlayAnimation.cs` rewritten: the pad trigger reaches 2 m up (Trigger Height), uses a kinematic rigidbody, tracks the player robustly (also after teleport). Inspector fields unchanged.
