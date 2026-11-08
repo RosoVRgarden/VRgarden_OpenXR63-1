@@ -143,8 +143,9 @@ public class ReadmeEditor : Editor
         var readme = (Readme)target;
         Init();
 
-        foreach (var section in readme.sections)
+        for (int i = 0; i < readme.sections.Length; i++)
         {
+            var section = readme.sections[i];
             if (!string.IsNullOrEmpty(section.heading))
             {
                 GUILayout.Label(section.heading, HeadingStyle);
@@ -163,13 +164,22 @@ public class ReadmeEditor : Editor
                 }
             }
 
-            GUILayout.Space(k_Space);
+            // Links listed under the same heading (next section has a link but no heading) stay together.
+            if (!ContinuesHeading(readme, i + 1))
+                GUILayout.Space(k_Space);
         }
 
         if (GUILayout.Button("Remove Readme Assets", ButtonStyle))
         {
             RemoveTutorial();
         }
+    }
+
+    static bool ContinuesHeading(Readme readme, int index)
+    {
+        if (index >= readme.sections.Length) return false;
+        var next = readme.sections[index];
+        return string.IsNullOrEmpty(next.heading) && string.IsNullOrEmpty(next.text) && !string.IsNullOrEmpty(next.linkText);
     }
 
     bool m_Initialized;
