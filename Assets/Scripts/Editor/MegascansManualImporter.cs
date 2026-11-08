@@ -43,8 +43,7 @@ namespace Quixel
         Vector2 m_Scroll;
         string m_Log = "";
 
-        [MenuItem("Window/Quixel/Manual Material Importer (Fab)")]
-        [MenuItem("Tools/Quixel/Manual Material Importer (Fab)")]
+        [MenuItem("Tools/VRgarden/Manual Material Importer (Fab)")]
         public static void Open()
         {
             var w = GetWindow<MegascansManualImporter>("Megascans Importer");

@@ -30,7 +30,7 @@ public class TimelineOffsetEditor : EditorWindow
 
     struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
 
-    [MenuItem("Tools/Timeline Clip Offset Tool")]
+    [MenuItem("Tools/VRgarden/Timeline Clip Offset Tool")]
     public static void ShowWindow() => GetWindow<TimelineOffsetEditor>("Clip Offset Tool");
 
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).

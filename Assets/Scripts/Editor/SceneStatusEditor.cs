@@ -29,11 +29,15 @@ public class SceneStatusEditor : Editor
         public Color? swatch;
         public bool plain;   // listed item: no dot, normal (not bold) text
         public Object issueTarget; // what "Select" opens in Things to check when the line itself has no button
+        public Object[] selectMany; // "Select" selects several objects at once
+        public bool noDiscard;      // never offer Discard for this line
+        public bool boldValue;      // show the value (middle column) in bold
     }
 
     class Section
     {
         public string title, intro;
+        public bool hidden;   // only feeds "Things to check", not shown as its own section
         public readonly List<Row> rows = new List<Row>();
 
         public Row Add(Level level, string label, string value, string tip = null, Object target = null, Color? swatch = null)
@@ -46,7 +50,7 @@ public class SceneStatusEditor : Editor
 
     List<Section> m_Sections;
     double m_LastGather;
-    static GUIStyle s_Wrap, s_Tip, s_Title, s_SectionTitle, s_Dot;
+    static GUIStyle s_Wrap, s_WrapBold, s_Tip, s_Title, s_SectionTitle, s_Dot;
 
     const string k_TipsPref = "SceneStatus.ShowTips";
 
@@ -65,7 +69,7 @@ public class SceneStatusEditor : Editor
         {
             EditorGUILayout.LabelField("Scene Status", s_Title);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Refresh", GUILayout.Width(80))) Refresh();
+            if (GUILayout.Button("Refresh", GUILayout.Width(55))) Refresh();
         }
 
         // Colour legend: a dot and one word each.
@@ -116,44 +120,67 @@ public class SceneStatusEditor : Editor
             {
                 int bad = issues.Count(i => i.r.level == Level.Bad);
                 EditorGUILayout.LabelField($"Things to check: {issues.Count}" + (bad > 0 ? $" ({bad} likely problem{(bad > 1 ? "s" : "")})" : ""), EditorStyles.boldLabel);
-                foreach (var (s, r) in issues.OrderByDescending(i => i.r.level))
+                // Likely problems first, then the rest in report order (camera → … → models summary → models).
+                foreach (var (s, r) in issues.OrderByDescending(i => i.r.level == Level.Bad))
                 {
+                    bool discardColumn = issues.Any(i => i.s.title == k_ModelsTitle) || discarded > 0;
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         DrawDot(r.level);
                         EditorGUILayout.LabelField(new GUIContent(r.label.Trim(), r.tip), EditorStyles.boldLabel, GUILayout.Width(150));
                         EditorGUILayout.LabelField(new GUIContent(r.value.Trim(), r.tip), s_Wrap);
-                        var select = r.target != null ? r.target : r.issueTarget;
-                        if (select != null && GUILayout.Button("Select", EditorStyles.miniButton, GUILayout.Width(50)))
-                            Ping(select);
-                        // Discard is only offered for imported models (e.g. decoration that doesn't need a collider).
-                        if (s.title == k_ModelsTitle &&
-                            GUILayout.Button(new GUIContent("Discard", "Ignore this model in this scene. Use 'Restore' below to bring it back."), EditorStyles.miniButton, GUILayout.Width(56)))
+                        // Discard (imported models only) sits left of Select; Select is always fully to the right,
+                        // like in the sections below. Other lines keep an empty slot so the columns line up.
+                        if (s.title == k_ModelsTitle && !r.noDiscard)
                         {
-                            ignored.Add(KeyOf(s, r));
-                            SaveIgnored(ignored);
-                            GUIUtility.ExitGUI();
+                            if (GUILayout.Button(new GUIContent("Discard", "Ignore this model in this scene. Use 'Restore' below to bring it back."), EditorStyles.miniButton, GUILayout.Width(56)))
+                            {
+                                ignored.Add(KeyOf(s, r));
+                                SaveIgnored(ignored);
+                                GUIUtility.ExitGUI();
+                            }
                         }
+                        else if (discardColumn) ButtonSpace(56);
+
+                        var select = r.target != null ? r.target : r.issueTarget;
+                        if (r.selectMany != null && r.selectMany.Length > 0)
+                        {
+                            if (GUILayout.Button(new GUIContent("Select", "Select all of them."), EditorStyles.miniButton, GUILayout.Width(50)))
+                                Selection.objects = r.selectMany.Select(o => o is Component c ? (Object)c.gameObject : o).ToArray();
+                        }
+                        else if (select == null) ButtonSpace(50);
+                        else if (GUILayout.Button("Select", EditorStyles.miniButton, GUILayout.Width(50)))
+                            Ping(select);
                     }
                 }
             }
 
             if (discarded > 0)
             {
+                // Same columns as the issues: number in the second column, Restore under the Select buttons.
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    GUILayout.Label($"{discarded} discarded", EditorStyles.miniLabel);
-                    if (GUILayout.Button("Restore", EditorStyles.miniButton, GUILayout.Width(56)))
+                    GUILayout.Space(18);
+                    EditorGUILayout.LabelField("", GUILayout.Width(150));
+                    EditorGUILayout.LabelField($"{discarded} discarded", s_Wrap);
+                    // Restore is 5 px wider than Select (so the word fits); the gap shrinks by the same amount
+                    // to keep its right edge in line with the Select buttons.
+                    ButtonSpace(51);
+                    if (GUILayout.Button(new GUIContent("Restore", "Show the discarded models again."), EditorStyles.miniButton, GUILayout.Width(55)))
                     {
                         SaveIgnored(new HashSet<string>());
                         GUIUtility.ExitGUI();
                     }
-                    GUILayout.FlexibleSpace();
                 }
             }
         }
         EditorGUILayout.Space(4);
     }
+
+    /// <summary>An empty slot exactly the size of a mini button (keeps button columns aligned).</summary>
+    static void ButtonSpace(float width) =>
+        GUILayoutUtility.GetRect(width, EditorGUIUtility.singleLineHeight, EditorStyles.miniButton, GUILayout.Width(width));
+
 
     // Discarded issues are remembered per scene (on this computer).
     static string IgnoreKey() =>
@@ -175,6 +202,7 @@ public class SceneStatusEditor : Editor
 
     void DrawSection(Section s)
     {
+        if (s.hidden) return;
         string key = "SceneStatus.Fold." + s.title;
         var ignored = LoadIgnored();
         int warnings = s.rows.Count(r => (r.level == Level.Warn || r.level == Level.Bad) && !ignored.Contains(KeyOf(s, r)));
@@ -209,7 +237,7 @@ public class SceneStatusEditor : Editor
                 rect.y += 2;
                 EditorGUI.DrawRect(rect, r.swatch.Value);
             }
-            EditorGUILayout.LabelField(new GUIContent(r.value, r.tip), s_Wrap);
+            EditorGUILayout.LabelField(new GUIContent(r.value, r.tip), r.boldValue ? s_WrapBold : s_Wrap);
             if (r.target != null && GUILayout.Button("Select", EditorStyles.miniButton, GUILayout.Width(50)))
                 Ping(r.target);
         }
@@ -254,6 +282,7 @@ public class SceneStatusEditor : Editor
     {
         if (s_Wrap != null) return;
         s_Wrap = new GUIStyle(EditorStyles.label) { wordWrap = true, richText = true };
+        s_WrapBold = new GUIStyle(EditorStyles.boldLabel) { wordWrap = true, richText = true };
         s_Tip = new GUIStyle(EditorStyles.miniLabel) { wordWrap = true, fontStyle = FontStyle.Italic };
         s_Title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 };
         s_SectionTitle = new GUIStyle(EditorStyles.foldoutHeader) { fontStyle = FontStyle.Bold };
@@ -744,7 +773,7 @@ public class SceneStatusEditor : Editor
             bool on = v.isActiveAndEnabled;
             string profile = v.sharedProfile != null ? v.sharedProfile.name : "no profile";
             s.Add(on ? Level.Good : Level.Off, v.name,
-                $"{(v.isGlobal ? "Global" : "Local")} · {profile}" + (v == winner && vols.Length > 1 ? "  ★" : ""), null, v);
+                (v.isGlobal ? "Global" : "Local") + (v == winner && vols.Length > 1 ? "  ★" : ""), $"Profile: {profile}", v);
 
             if (v.sharedProfile == null) continue;
             foreach (var c in v.sharedProfile.components)
@@ -783,11 +812,11 @@ public class SceneStatusEditor : Editor
             string side = hand == InteractorHandedness.Left ? "Left hand" : "Right hand";
             var activeKinds = mine.Where(i => i.isActiveAndEnabled).Select(i => Kind(i, out _)).ToArray();
             s.Add(activeKinds.Length > 0 ? Level.Good : Level.Bad, side,
-                activeKinds.Length > 0 ? string.Join(" + ", activeKinds) : "No active interactor");
+                activeKinds.Length > 0 ? string.Join(" + ", activeKinds) : "No active interactor").boldValue = true;
 
             foreach (var i in mine)
                 s.Add(i.isActiveAndEnabled ? Level.Good : Level.Off, "   " + Kind(i, out _),
-                    "Layers: " + LayerNames(i.interactionLayers), null, i);
+                    LayerNames(i.interactionLayers), null, i);
         }
 
         foreach (var i in interactors.Where(i => i.handedness == InteractorHandedness.None))
@@ -865,7 +894,10 @@ public class SceneStatusEditor : Editor
         var s = new Section { title = "Lights" };
         var lights = FindAll<Light>();
         if (lights.Length == 0) { s.Add(Level.Info, "Lights", "None"); return s; }
-        foreach (var l in lights.OrderByDescending(l => l.isActiveAndEnabled).ThenBy(l => l.type))
+        // Active lights first; within them the directional light (sun) first, then the others by name.
+        foreach (var l in lights.OrderByDescending(l => l.isActiveAndEnabled)
+                                .ThenByDescending(l => l.type == LightType.Directional)
+                                .ThenBy(l => l.name))
         {
             bool on = l.isActiveAndEnabled;
             Level info = on ? Level.Info : Level.Off;
@@ -981,12 +1013,20 @@ public class SceneStatusEditor : Editor
         foreach (var mf in FindAll<MeshFilter>()) Consider(mf, mf.sharedMesh);
         foreach (var sm in FindAll<SkinnedMeshRenderer>()) Consider(sm, sm.sharedMesh);
 
+        // This section is not drawn on its own: its lines only appear in "Things to check".
+        s.hidden = true;
         var missing = roots.Keys.Where(r => r.GetComponentsInChildren<Collider>(true).Length == 0)
                                 .OrderBy(r => r.name).ToList();
-        s.Add(missing.Count > 0 ? Level.Info : Level.Good, "Models in scene",
-            roots.Count == 0 ? "None" : $"{roots.Count} · {missing.Count} without collider");
+
+        // Summary first, always shown while any model has no collider (discarding a model hides its own
+        // line, but the problem is still there, so it still counts here).
+        var summary = s.Add(missing.Count > 0 ? Level.Warn : Level.Good, "Models in scene",
+            missing.Count > 0 ? missing.Count + " no collider" : "All have a collider");
         foreach (var r in missing)
-            s.Add(Level.Warn, "   " + r.name, "No collider", null, r);
+            s.Add(Level.Warn, r.name, "No collider", null, r);
+        // (summary value and colour are set above)
+        summary.noDiscard = true;
+        summary.selectMany = missing.Cast<Object>().ToArray();
         return s;
     }
 

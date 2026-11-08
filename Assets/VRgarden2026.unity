@@ -1336,7 +1336,7 @@ GameObject:
   - component: {fileID: 344694897}
   - component: {fileID: 344694896}
   m_Layer: 0
-  m_Name: lift
+  m_Name: Lift
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -3919,7 +3919,7 @@ GameObject:
   - component: {fileID: 1329548853}
   - component: {fileID: 1329548852}
   m_Layer: 0
-  m_Name: Sphere
+  m_Name: Lift Button
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
