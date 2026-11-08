@@ -10,7 +10,8 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 
 ## Change log
 
-Unity
+Unity 6000.3.23 · URP (PC_RPAsset, Forward+) · XR Interaction Toolkit 3.3.2 · OpenXR
+Main scene: `Assets/VRgarden2026.unity`
 
 ### Major Changes
 
