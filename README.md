@@ -4,7 +4,7 @@ This template is ready to use with the Oculus Quest and the HTC Vive Pro. It inc
 
 This update also includes version 10.3 of Unity MCP (https://github.com/CoplayDev/unity-mcp). You need to follow the instruction in order to install it on your computer then configure it in Unity to work with your AI client. There is also a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com.
 
-Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.0.7 or later.
+Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.3.2 or later.
 
 Thanks to Another Creative Technologist, C-Through and ValemVR for their tutorials.
 
@@ -22,13 +22,6 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 Notes: Grab touches an object to grab it; distance grab (ray) is off, no Teleport and Hand models animate with the grip and trigger.
 
 ## Change log
-
-Unity 6000.3.23 </br>
-OpenXR and URP (PC_RPAsset, Forward+)</br>
-XR Interaction Toolkit 3.3.2</br>
-Main scene: `Assets/VRgarden2026.unity`
-
-### Major Changes
 
 ### 1. Swimming locomotion (breaststroke)
 - New script `Assets/Scripts/SwimLocomotionProvider.cs` (XRI 3 locomotion provider) on `XR Origin > Locomotion > Swim`.
