@@ -17,7 +17,7 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | **Trigger** | Use the object you're holding | Use the object you're holding |
 | **A button** (Vive: trackpad click) | – | Jump, 1.25 m |
 | **Index fingertip** | Poke (lift button) | Poke (lift button) |
-| **In the Water** | Both grips together and sweep the arms to swim | (same) |
+| **In the Water** | Sweep the arms to swim | Sweep the arms to swim |
 
 - **Grab:** touch an object to grab it; distance grab (ray) is off.
 - **Teleport:** none.
