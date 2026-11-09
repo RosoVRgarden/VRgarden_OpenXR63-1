@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 /// </summary>
 public class LightingCheckWindow : EditorWindow
 {
-    const string k_GuideUrl = "https://discussions.unity.com/t/lightmapping-troubleshooting-guide/895352";
+    const string k_GuideUrl = "https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Troubleshooting";
 
     enum Level { Info, Good, Warn, Bad, Off }
 
@@ -105,7 +105,7 @@ public class LightingCheckWindow : EditorWindow
         {
             GUILayout.Label("Lighting Check", m_Title);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button(new GUIContent("Guide", "Open the Lightmapping Troubleshooting Guide"), EditorStyles.miniButton, GUILayout.Width(55)))
+            if (GUILayout.Button(new GUIContent("Guide", "Open the VRgarden Troubleshooting page (wiki)"), EditorStyles.miniButton, GUILayout.Width(55)))
                 Application.OpenURL(k_GuideUrl);
             if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55)))
                 Analyse();
@@ -208,7 +208,7 @@ public class LightingCheckWindow : EditorWindow
         m_Sections.Add(EnvironmentSection(hasSettings, ls, renderers));
         m_Sections.Add(LightsSection(hasSettings, ls, lights, bakedLights));
         m_Sections.Add(ObjectsSection(bakedGI, contributors, lightmapped));
-        m_Sections.Add(ProbesSection(renderers, contributors, dynamicRenderers));
+        m_Sections.Add(ProbesSection(hasSettings ? ls : null, renderers, contributors, dynamicRenderers));
     }
 
     // 1. Lighting Settings asset (Lighting window > Scene tab)
@@ -218,7 +218,7 @@ public class LightingCheckWindow : EditorWindow
         if (!hasSettings)
         {
             s.Add(Level.Bad, "Lighting Settings", "None",
-                "Window > Rendering > Lighting > Scene: click New Lighting Settings. Without an asset Unity bakes with hidden defaults. (Guide ch. 1)");
+                "Window > Rendering > Lighting > Scene: click New Lighting Settings. Without an asset Unity bakes with hidden defaults. (Unity guide ch. 1)");
             return s;
         }
 
@@ -229,81 +229,85 @@ public class LightingCheckWindow : EditorWindow
         {
             s.Add(needsBake && bakedLights.Length > 0 ? Level.Warn : Level.Off, "Baked GI", "Off",
                 bakedLights.Length > 0
-                    ? "Some lights are Baked or Mixed, but Baked Global Illumination is off, so they bake nothing. Turn it on in the Lighting window. (Guide ch. 1)"
-                    : "Only realtime lighting. Turn on Baked Global Illumination for soft indirect light (bounce) on static objects. (Guide ch. 1)");
+                    ? "Some lights are Baked or Mixed, but Baked Global Illumination is off, so they bake nothing. Turn it on in the Lighting window. (Unity guide ch. 1)"
+                    : "Only realtime lighting. Turn on Baked Global Illumination for soft indirect light (bounce) on static objects. (Unity guide ch. 1)");
             return s;
         }
 
         s.Add(Level.Good, "Baked GI", "On");
+        if (ls.realtimeGI)
+            s.Add(Level.Warn, "Realtime GI", "On",
+                "Realtime GI together with Baked GI makes bakes much longer and costs performance at runtime. Turn it off unless you need it. (Unity guide ch. 24)");
         s.Add(Level.Info, "Lightmapper", ls.lightmapper.ToString().Replace("Progressive", "Progressive "),
-            "GPU is much faster. If a bake fails or looks wrong, try the other one and update the graphics driver. (Guide ch. 1)");
+            "GPU is much faster. If a bake fails or looks wrong, try the other one and update the graphics driver. (Unity guide ch. 1)");
         s.Add(Level.Info, "Mixed lighting", ls.mixedBakeMode.ToString().Replace("IndirectOnly", "Baked Indirect"),
-            "Shadowmask: up to 4 overlapping Mixed lights. Subtractive: only the directional light casts realtime shadows. (Guide ch. 7)");
+            "Shadowmask: up to 4 overlapping Mixed lights. Subtractive: only the directional light casts realtime shadows. (Unity guide ch. 7)");
 
 #pragma warning disable 618 // Auto Generate is marked obsolete in Unity 6.3 but still shown in the Lighting window
         if (ls.autoGenerate)
             s.Add(Level.Warn, "Auto Generate", "On",
-                "Untick Auto Generate in the Lighting window and bake with Generate Lighting. Auto baking re-bakes after every change and can give unexpected environment lighting. (Guide ch. 8)");
+                "Untick Auto Generate in the Lighting window and bake with Generate Lighting. Auto baking re-bakes after every change and can give unexpected environment lighting. (Unity guide ch. 8)");
 #pragma warning restore 618
 
         if (ls.maxBounces == 0)
-            s.Add(Level.Bad, "Bounces", "0", "No indirect light will be baked. Use 2 or more bounces. (Guide ch. 1)");
+            s.Add(Level.Bad, "Bounces", "0", "No indirect light will be baked. Use 2 or more bounces. (Unity guide ch. 1)");
         else
-            s.Add(Level.Good, "Bounces", ls.maxBounces.ToString());
+            s.Add(ls.maxBounces > 4 ? Level.Info : Level.Good, "Bounces", ls.maxBounces.ToString(),
+                "Bake time grows with each bounce; 2-4 is usually enough. (Unity guide ch. 24)");
 
         if (ls.indirectScale <= 0f)
-            s.Add(Level.Bad, "Indirect Intensity", "0", "Indirect light and emissive surfaces bake black. Set Indirect Intensity to 1. (Guide ch. 1, 3)");
+            s.Add(Level.Bad, "Indirect Intensity", "0", "Indirect light and emissive surfaces bake black. Set Indirect Intensity to 1. (Unity guide ch. 1, 3)");
         else if (ls.indirectScale > 1f)
             s.Add(Level.Warn, "Indirect Intensity", ls.indirectScale.ToString("0.##"),
-                "Values above 1 are not physically correct. Prefer 1 and adjust the lights instead. (Guide ch. 1)");
+                "Values above 1 are not physically correct. Prefer 1 and adjust the lights instead. (Unity guide ch. 1)");
 
         float res = ls.lightmapResolution;
         s.Add(res < 5f ? Level.Warn : Level.Good, "Lightmap Resolution", res.ToString("0.#") + " texels/m",
             res < 5f
-                ? "Low resolution gives blurry or stepped shadows and light leaks. Try 10-20 texels per metre, and use Scale In Lightmap on important objects. Doubling it makes the bake about 4 times longer. (Guide ch. 11, 12, 18)"
-                : "Doubling the resolution makes the bake about 4 times longer. Lower Scale In Lightmap on small or evenly lit objects. (Guide ch. 11)");
+                ? "Low resolution gives blurry or stepped shadows and light leaks. Try 10-20 texels per metre, and use Scale In Lightmap on important objects. Doubling it makes the bake about 4 times longer. (Unity guide ch. 11, 12, 18)"
+                : "Doubling the resolution makes the bake about 4 times longer. Lower Scale In Lightmap on small or evenly lit objects. (Unity guide ch. 11)");
 
         if (ls.lightmapPadding < 2)
             s.Add(Level.Warn, "Lightmap Padding", ls.lightmapPadding + " texels",
-                "Too little space between UV islands causes seams and bleeding. Use at least 2 texels. (Guide ch. 10)");
+                "Too little space between UV islands causes seams and bleeding. Use at least 2 texels. (Unity guide ch. 10)");
 
         s.Add(Level.Info, "Max Lightmap Size", ls.lightmapMaxSize.ToString(),
-            "Raise it if large objects (terrain, floors) look blurry or there are many small lightmaps. (Guide ch. 11)");
+            "Raise it if large objects (terrain, floors) look blurry or there are many small lightmaps. (Unity guide ch. 11)");
 
         string comp = ls.lightmapCompression.ToString();
         s.Add(comp == "LowQuality" ? Level.Warn : Level.Good, "Compression", Nice(comp),
             comp == "LowQuality"
-                ? "Low quality compression causes banding and blocky lightmaps. Use Normal or High quality. (Guide ch. 19)"
-                : "If you see banding, use High Quality or None. (Guide ch. 19)");
+                ? "Low quality compression causes banding and blocky lightmaps. Use Normal or High quality. (Unity guide ch. 19)"
+                : "If you see banding, use High Quality or None. (Unity guide ch. 19)");
 
         bool nonDirectional = ls.directionalityMode.ToString() == "NonDirectional";
         s.Add(nonDirectional ? Level.Warn : Level.Good, "Directional Mode", nonDirectional ? "Non-Directional" : "Directional",
             nonDirectional
-                ? "Normal maps look flat on lightmapped surfaces. Set Directional Mode to Directional. (Guide ch. 4)"
-                : "Directional lightmaps keep some normal-map detail. For full specular response use Mixed lights. (Guide ch. 4, 5)");
+                ? "Normal maps look flat on lightmapped surfaces. Set Directional Mode to Directional. (Unity guide ch. 4)"
+                : "Directional lightmaps keep some normal-map detail. For full specular response use Mixed lights. (Unity guide ch. 4, 5)");
 
         bool filtered = ls.filteringMode.ToString() != "None";
         s.Add(ls.directSampleCount < 32 ? Level.Warn : Level.Good, "Direct Samples", ls.directSampleCount.ToString(),
-            "Raise it if soft baked shadows are noisy. (Guide ch. 13)");
+            "Raise it if soft baked shadows are noisy. (Unity guide ch. 13)");
         s.Add(ls.indirectSampleCount < 256 ? Level.Warn : Level.Good, "Indirect Samples", ls.indirectSampleCount.ToString(),
             ls.indirectSampleCount < 256
-                ? "Too few rays: noisy indirect light and bright speckles (fireflies). Use at least 256 (denoisers need it); 1024 or more for final bakes. (Guide ch. 13, 14, 16)"
-                : "For final bakes with fireflies, raise it further (the guide's clean example uses 4K-16K with the OIDN denoiser). (Guide ch. 14)");
+                ? "Too few rays: noisy indirect light and bright speckles (fireflies). Use at least 256 (denoisers need it); 1024 or more for final bakes. (Unity guide ch. 13, 14, 16)"
+                : "For final bakes with fireflies, raise it further (the guide's clean example uses 4K-16K with the OIDN denoiser). (Unity guide ch. 14)");
         s.Add(ls.environmentSampleCount < 256 ? Level.Warn : Level.Good, "Environment Samples", ls.environmentSampleCount.ToString(),
-            "Raise it if sky lighting is noisy. Check by turning off the other lights. (Guide ch. 13)");
+            "Raise it if sky lighting is noisy. Check by turning off the other lights. (Unity guide ch. 13)");
 
         string denoise = ls.denoiserTypeIndirect.ToString().Replace("OpenImage", "OIDN");
         if (!filtered)
             s.Add(ls.indirectSampleCount < 1024 ? Level.Warn : Level.Info, "Filtering", "None",
-                "Fine for debugging, but with few samples the result will be noisy. Use Auto, or Advanced with a denoiser (OIDN works everywhere). (Guide ch. 13)");
+                "Fine for debugging, but with few samples the result will be noisy. Use Auto, or Advanced with a denoiser (OIDN works everywhere). (Unity guide ch. 13)");
         else
             s.Add(Level.Good, "Filtering", Nice(ls.filteringMode.ToString()) + (ls.filteringMode.ToString() == "Advanced" ? " · " + denoise : ""),
-                "Too much Gaussian filtering causes leaks and blur; prefer more samples and a denoiser. (Guide ch. 16, 17, 18)");
+                "Too much Gaussian filtering causes leaks and blur; prefer more samples and a denoiser. (Unity guide ch. 16, 17, 18)");
 
         bool solidSky = RenderSettings.ambientMode != AmbientMode.Skybox || RenderSettings.skybox == null;
         if (ls.environmentImportanceSampling && solidSky)
             s.Add(Level.Warn, "Importance Sampling", "On",
-                "With a colour or gradient environment, importance sampling adds noise. Turn it off. (Guide ch. 14)");
+                "With a colour or gradient environment, importance sampling adds noise. Turn it off. (Unity guide ch. 14)");
         return s;
     }
 
@@ -322,7 +326,7 @@ public class LightingCheckWindow : EditorWindow
         {
             if (bakedGI && (bakedLights.Length > 0 || contributors.Length > 0))
                 s.Add(Level.Warn, "Status", "Not baked",
-                    "Lighting > Generate Lighting. Until then Baked lights do nothing and static objects get no bounce light. (Guide ch. 1)");
+                    "Lighting > Generate Lighting. Until then Baked lights do nothing and static objects get no bounce light. (Unity guide ch. 1)");
             else
                 s.Add(Level.Off, "Status", "No baked lighting");
         }
@@ -330,6 +334,7 @@ public class LightingCheckWindow : EditorWindow
         {
             s.Add(Level.Good, "Status", maps > 0 ? "Baked · " + Plural(maps, "lightmap") : "Baked · probes and sky only", "Baked data: " + Lightmapping.lightingDataAsset.name,
                 Lightmapping.lightingDataAsset);
+            if (maps > 0) AddTexels(s, maps);
             if (bakedLights.Length == 0 && maps > 0)
                 s.Add(Level.Warn, "Lights", "No Baked or Mixed light now",
                     "The scene has baked data, but every light is Realtime now. If you changed a light's mode (e.g. the sun for the Sun Controller), the old lightmaps still contain that light. Re-bake, or use Clear Baked Data.");
@@ -340,7 +345,7 @@ public class LightingCheckWindow : EditorWindow
 
         if (UnityEngine.SceneManagement.SceneManager.sceneCount > 1)
             s.Add(Level.Info, "Active scene", UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
-                "With several scenes open, lighting settings come from the active scene. Make the lighting scene active before baking. (Guide ch. 2)");
+                "With several scenes open, lighting settings come from the active scene. Make the lighting scene active before baking. (Unity guide ch. 2)");
         return s;
     }
 
@@ -353,10 +358,10 @@ public class LightingCheckWindow : EditorWindow
 
         if (mode == AmbientMode.Skybox && RenderSettings.skybox == null)
             s.Add(Level.Warn, "Environment", "Skybox source, but no skybox",
-                "Assign a skybox material or switch the source to Colour or Gradient. (Guide ch. 8)");
+                "Assign a skybox material or switch the source to Colour or Gradient. (Unity guide ch. 8)");
         else
             s.Add(Level.Info, "Environment", source + (mode == AmbientMode.Skybox ? " · " + RenderSettings.skybox.name : ""),
-                "If shadows look too blue or coloured, the sky adds ambient light. Lower Intensity Multiplier, or use a darker Colour source. (Guide ch. 8)",
+                "If shadows look too blue or coloured, the sky adds ambient light. Lower Intensity Multiplier, or use a darker Colour source. (Unity guide ch. 8)",
                 mode == AmbientMode.Skybox ? RenderSettings.skybox : null);
 
         if (RenderSettings.ambientIntensity <= 0f && mode == AmbientMode.Skybox)
@@ -365,7 +370,7 @@ public class LightingCheckWindow : EditorWindow
         bool hasMetal = renderers.Any(r => r.sharedMaterials.Any(IsMetallic));
         if (hasMetal && RenderSettings.reflectionBounces <= 1)
             s.Add(Level.Info, "Reflection Bounces", RenderSettings.reflectionBounces.ToString(),
-                "Metal objects reflecting each other look black. Raise Bounces under Environment Reflections. (Guide ch. 2)");
+                "Metal objects reflecting each other look black. Raise Bounces under Environment Reflections. (Unity guide ch. 2)");
 
         // Screen Space Ambient Occlusion (URP renderer feature): costly in VR, flag it so it can be turned off later.
         var urp = GraphicsSettings.currentRenderPipeline;
@@ -399,30 +404,30 @@ public class LightingCheckWindow : EditorWindow
         int mixed = lights.Count(l => l.lightmapBakeType == LightmapBakeType.Mixed);
         int bk = lights.Count(l => l.lightmapBakeType == LightmapBakeType.Baked);
         s.Add(Level.Info, "Modes", $"{rt} realtime · {mixed} mixed · {bk} baked",
-            "Baked: cheapest, no realtime specular. Mixed: baked bounce + realtime light. Realtime: fully dynamic, no bounce unless baked separately. (Guide ch. 5, 7)",
+            "Baked: cheapest, no realtime specular. Mixed: baked bounce + realtime light. Realtime: fully dynamic, no bounce unless baked separately. (Unity guide ch. 5, 7)",
             GameObjects(lights));
 
         // Light that contributes nothing to the bake
         var noBake = bakedLights.Where(l => l.intensity <= 0f || l.color.maxColorComponent <= 0.01f).ToArray();
         if (noBake.Length > 0)
             s.Add(Level.Bad, "No light", Plural(noBake.Length, "light") + " with 0 intensity or black colour",
-                "Baked or Mixed lights with no intensity bake nothing. (Guide ch. 1)", GameObjects(noBake));
+                "Baked or Mixed lights with no intensity bake nothing. (Unity guide ch. 1)", GameObjects(noBake));
 
         var noBounce = bakedLights.Where(l => l.bounceIntensity <= 0f).ToArray();
         if (noBounce.Length > 0)
             s.Add(Level.Warn, "Indirect Multiplier", Plural(noBounce.Length, "light") + " at 0",
-                "These lights give no bounce light. Set Indirect Multiplier to 1. (Guide ch. 1)", GameObjects(noBounce));
+                "These lights give no bounce light. Set Indirect Multiplier to 1. (Unity guide ch. 1)", GameObjects(noBounce));
 
         var overBounce = bakedLights.Where(l => l.bounceIntensity > 1f).ToArray();
         if (overBounce.Length > 0)
             s.Add(Level.Warn, "Indirect Multiplier", Plural(overBounce.Length, "light") + " above 1",
-                "Values above 1 are not physically correct. (Guide ch. 1)", GameObjects(overBounce));
+                "Values above 1 are not physically correct. (Unity guide ch. 1)", GameObjects(overBounce));
 
         // Light placed inside geometry
         var inside = lights.Where(l => l.type != LightType.Directional && InsideGeometry(l)).ToArray();
         if (inside.Length > 0)
             s.Add(Level.Warn, "Inside geometry", Plural(inside.Length, "light"),
-                "These lights sit inside a collider (e.g. inside a lamp model). Their light is blocked and can create fireflies. Move them slightly out of the mesh, or exclude the lamp from the bake. (Guide ch. 1, 14)",
+                "These lights sit inside a collider (e.g. inside a lamp model). Their light is blocked and can create fireflies. Move them slightly out of the mesh, or exclude the lamp from the bake. (Unity guide ch. 1, 14)",
                 GameObjects(inside));
 
         // Hard stair-stepped baked shadows
@@ -430,8 +435,12 @@ public class LightingCheckWindow : EditorWindow
                                      (l.type == LightType.Directional ? l.shadowAngle <= 0f : l.shadowRadius <= 0f)).ToArray();
         if (hard.Length > 0)
             s.Add(Level.Info, "Baked shadow softness", Plural(hard.Length, "light") + " with hard shadows",
-                "Hard baked shadows show stair steps at low resolution. Raise Baked Shadow Angle (directional, e.g. 0.5) or Radius, then raise Direct Samples. (Guide ch. 12)",
+                "Hard baked shadows show stair steps at low resolution. Raise Baked Shadow Angle (directional, e.g. 0.5) or Radius, then raise Direct Samples. (Unity guide ch. 12)",
                 GameObjects(hard));
+
+        if (hasSettings && ls.bakedGI && ls.lightmapper.ToString() == "ProgressiveCPU" && bakedLights.Length > 8)
+            s.Add(Level.Info, "Many baked lights", Plural(bakedLights.Length, "light") + " · CPU lightmapper",
+                "With the CPU lightmapper, many or far-apart baked lights slow the bake. Group them, use fewer, or switch to Progressive GPU. (Unity guide ch. 25)");
 
         if (hasSettings && ls.bakedGI)
         {
@@ -442,17 +451,17 @@ public class LightingCheckWindow : EditorWindow
                 var crowded = mixedLights.Where(l => mixedLights.Count(o => Overlap(l, o)) >= 4).ToArray();
                 if (crowded.Length > 0)
                     s.Add(Level.Warn, "Mixed overlap", Plural(crowded.Length, "light") + " overlap 4 or more others",
-                        "Shadowmask allows only 4 overlapping Mixed lights; extra ones fall back to Baked. Check with the Light Overlap Scene view mode, reduce Range, or make some Baked. (Guide ch. 7)",
+                        "Shadowmask allows only 4 overlapping Mixed lights; extra ones fall back to Baked. Check with the Light Overlap Scene view mode, reduce Range, or make some Baked. (Unity guide ch. 7)",
                         GameObjects(crowded));
             }
             else if (mode == "Subtractive" && mixedLights.Any(l => l.type != LightType.Directional))
                 s.Add(Level.Info, "Subtractive", "Only the directional light casts realtime shadows",
-                    "In Subtractive mode, Mixed point and spot lights behave like Baked lights for shadows. (Guide ch. 7)");
+                    "In Subtractive mode, Mixed point and spot lights behave like Baked lights for shadows. (Unity guide ch. 7)");
 
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urp != null && mixedLights.Length > 0 && !urp.supportsMixedLighting)
                 s.Add(Level.Bad, "URP Mixed Lighting", "Off in " + urp.name,
-                    "Mixed lights need Mixed Lighting ticked in the URP asset (Lighting section). (Guide ch. 1)", urp);
+                    "Mixed lights need Mixed Lighting ticked in the URP asset (Lighting section). (Unity guide ch. 1)", urp);
         }
         return s;
     }
@@ -465,56 +474,56 @@ public class LightingCheckWindow : EditorWindow
         if (contributors.Length == 0)
         {
             s.Add(bakedGI ? Level.Warn : Level.Off, "Contribute GI", "No objects",
-                "Nothing will be baked. Tick Static (or Contribute Global Illumination) on walls, floors and other non-moving objects. (Guide ch. 1)");
+                "Nothing will be baked. Tick Static (or Contribute Global Illumination) on walls, floors and other non-moving objects. (Unity guide ch. 1)");
             return s;
         }
         s.Add(Level.Info, "Contribute GI", $"{lightmapped.Length} lightmapped · {byProbes} by light probes",
-            "Lightmaps for large static surfaces; Light Probes for small props save lightmap space. (Guide ch. 1)");
+            "Lightmaps for large static surfaces; Light Probes for small props save lightmap space. (Unity guide ch. 1)");
 
         // No second UV set
         var noUV = lightmapped.Where(r => !HasLightmapUVs(r)).ToArray();
         if (noUV.Length > 0)
             s.Add(Level.Warn, "No lightmap UVs", Plural(noUV.Length, "object"),
-                "These meshes have no second UV channel, so Unity bakes with their texture UVs, which usually overlap: blotchy or garbled lightmaps. Model: tick Generate Lightmap UVs in the import settings. ProBuilder: Lightmap UVs > Generate. Custom UVs go in UV1. (Guide ch. 9)",
+                "These meshes have no second UV channel, so Unity bakes with their texture UVs, which usually overlap: blotchy or garbled lightmaps. Model: tick Generate Lightmap UVs in the import settings. ProBuilder: Lightmap UVs > Generate. Custom UVs go in UV1. (Unity guide ch. 9)",
                 GameObjects(noUV));
 
         // Small objects in lightmaps
         var small = lightmapped.Where(r => r.bounds.size.magnitude < 0.3f).ToArray();
         if (small.Length > 0)
             s.Add(Level.Info, "Small in lightmaps", Plural(small.Length, "object") + " under 30 cm",
-                "Set Receive Global Illumination to Light Probes on small props: they still contribute bounce light but use no lightmap space. (Guide ch. 1)",
+                "Set Receive Global Illumination to Light Probes on small props: they still contribute bounce light but use no lightmap space. (Unity guide ch. 1)",
                 GameObjects(small));
 
         var zero = lightmapped.Where(r => r.scaleInLightmap <= 0f).ToArray();
         if (zero.Length > 0)
             s.Add(Level.Warn, "Scale In Lightmap", Plural(zero.Length, "object") + " at 0",
-                "These objects get no lightmap space and render dark. Use 1, or switch them to Light Probes. (Guide ch. 11)", GameObjects(zero));
+                "These objects get no lightmap space and render dark. Use 1, or switch them to Light Probes. (Unity guide ch. 11)", GameObjects(zero));
 
         // Stretched texels
         var stretched = lightmapped.Where(r => NonUniform(r.transform.lossyScale) > 4f).ToArray();
         if (stretched.Length > 0)
             s.Add(Level.Info, "Stretched", Plural(stretched.Length, "object") + " with very non-uniform scale",
-                "Stretched objects get stretched texels (blurry in one direction). Prefer modelling to size, or raise Scale In Lightmap. (Guide ch. 11)",
+                "Stretched objects get stretched texels (blurry in one direction). Prefer modelling to size, or raise Scale In Lightmap. (Unity guide ch. 11)",
                 GameObjects(stretched));
 
         // Far from the origin
         var far = contributors.Where(r => r.bounds.center.magnitude > 2000f).ToArray();
         if (far.Length > 0)
             s.Add(Level.Warn, "Far from origin", Plural(far.Length, "object") + " beyond 2 km",
-                "Precision errors cause black or invalid texels far from the origin. Move the scene closer to 0,0,0. (Guide ch. 15)", GameObjects(far));
+                "Precision errors cause black or invalid texels far from the origin. Move the scene closer to 0,0,0. (Unity guide ch. 15)", GameObjects(far));
 
         // Thin one-sided meshes
         var thin = lightmapped.Where(r => IsThin(r) && r.sharedMaterials.Any(m => m != null && IsSingleSided(m) && !m.doubleSidedGI)).ToArray();
         if (thin.Length > 0)
             s.Add(Level.Info, "One-sided thin meshes", Plural(thin.Length, "object"),
-                "Planes, curtains and leaves seen from behind give invalid (black) texels. Set Render Face to Both on the material, or give walls thickness. Don't do it everywhere: it darkens intersections. (Guide ch. 15, 18)",
+                "Planes, curtains and leaves seen from behind give invalid (black) texels. Set Render Face to Both on the material, or give walls thickness. Don't do it everywhere: it darkens intersections. (Unity guide ch. 15, 18)",
                 GameObjects(thin));
 
         // Very dark albedo
         var dark = contributors.Where(r => r.sharedMaterials.Any(IsVeryDark)).ToArray();
         if (dark.Length > 0)
             s.Add(Level.Info, "Very dark materials", Plural(dark.Length, "object"),
-                "Albedo darker than about RGB 50 (coal) absorbs almost all bounce light. Keep base colours physically plausible. (Guide ch. 2)",
+                "Albedo darker than about RGB 50 (coal) absorbs almost all bounce light. Keep base colours physically plausible. (Unity guide ch. 2)",
                 GameObjects(dark));
 
         // Emissive materials
@@ -522,26 +531,40 @@ public class LightingCheckWindow : EditorWindow
         var notBaked = emissive.Where(e => (e.m.globalIlluminationFlags & MaterialGlobalIlluminationFlags.BakedEmissive) == 0).Select(e => e.r).Distinct().ToArray();
         if (notBaked.Length > 0)
             s.Add(Level.Info, "Emission not baked", Plural(notBaked.Length, "object"),
-                "These emissive materials glow but don't light their surroundings. Set Global Illumination to Baked on the material if they should. (Guide ch. 3)",
+                "These emissive materials glow but don't light their surroundings. Set Global Illumination to Baked on the material if they should. (Unity guide ch. 3)",
                 GameObjects(notBaked));
         var tinyEmit = emissive.Where(e => (e.m.globalIlluminationFlags & MaterialGlobalIlluminationFlags.BakedEmissive) != 0 && e.r.bounds.size.magnitude < 0.2f)
             .Select(e => e.r).Distinct().ToArray();
         if (tinyEmit.Length > 0)
             s.Add(Level.Warn, "Small baked emitters", Plural(tinyEmit.Length, "object"),
-                "Small, bright baked emitters cause fireflies. Set their material's Global Illumination to None, or use a light instead. (Guide ch. 14)",
+                "Small, bright baked emitters cause fireflies. Set their material's Global Illumination to None, or use a light instead. (Unity guide ch. 14)",
                 GameObjects(tinyEmit));
+
+        // Lower LODs in lightmaps
+        var lodLightmapped = new List<Renderer>();
+        foreach (var g in FindAll<LODGroup>())
+        {
+            var lods = g.GetLODs();
+            for (int i = 1; i < lods.Length; i++)
+                foreach (var r in lods[i].renderers)
+                    if (r is MeshRenderer mr && mr.enabled && ContributesGI(mr.gameObject) && mr.receiveGI == ReceiveGI.Lightmaps) lodLightmapped.Add(mr);
+        }
+        if (lodLightmapped.Count > 0)
+            s.Add(Level.Info, "Lower LODs lightmapped", Plural(lodLightmapped.Count, "renderer"),
+                "Lightmap only LOD0 and set the lower LODs to Receive GI: Light Probes. The switch is rarely visible and the bake is faster. (Unity guide ch. 25)",
+                GameObjects(lodLightmapped));
 
         // Custom shaders
         var custom = contributors.Where(r => r.sharedMaterials.Any(m => m != null && m.shader != null && IsCustomShader(m.shader))).ToArray();
         if (custom.Length > 0)
             s.Add(Level.Info, "Custom shaders", Plural(custom.Length, "object"),
-                "If these objects stay unlit after baking, test with URP/Lit: the custom shader may not support lightmaps (LIGHTMAP_ON). (Guide ch. 1)",
+                "If these objects stay unlit after baking, test with URP/Lit: the custom shader may not support lightmaps (LIGHTMAP_ON). (Unity guide ch. 1)",
                 GameObjects(custom));
         return s;
     }
 
     // 6. Light probes and reflection probes
-    Section ProbesSection(MeshRenderer[] renderers, MeshRenderer[] contributors, Renderer[] dynamicRenderers)
+    Section ProbesSection(LightingSettings ls, MeshRenderer[] renderers, MeshRenderer[] contributors, Renderer[] dynamicRenderers)
     {
         var s = new Section { title = "Probes" };
         var groups = FindAll<LightProbeGroup>().Where(g => g.enabled).ToArray();
@@ -553,16 +576,47 @@ public class LightingCheckWindow : EditorWindow
         int needProbes = dynamicRenderers.Length + contributors.Count(r => r.receiveGI == ReceiveGI.LightProbes);
         if (hasProbes)
             s.Add(Level.Good, "Light probes", apvs.Length > 0 ? Plural(apvs.Length, "probe volume") : Plural(probeCount, "probe") + " in " + Plural(groups.Length, "group"),
-                "Place probes densely where light changes (doorways, shadows) and where the player and moving objects go. (Guide ch. 2)",
+                "Place probes densely where light changes (doorways, shadows) and where the player and moving objects go. (Unity guide ch. 2)",
                 groups.Length > 0 ? GameObjects(groups) : apvs.Select(a => (Object)((Component)a).gameObject).ToArray());
         else if (needProbes > 0)
             s.Add(Level.Warn, "Light probes", "None",
-                $"{Plural(needProbes, "object")} (moving objects, small props, hands) get no baked light without light probes. Add a Light Probe Group covering the areas where they are. (Guide ch. 2)");
+                $"{Plural(needProbes, "object")} (moving objects, small props, hands) get no baked light without light probes. Add a Light Probe Group covering the areas where they are. (Unity guide ch. 2)");
 
         var probesOff = dynamicRenderers.Where(r => r.lightProbeUsage == LightProbeUsage.Off && r.gameObject.layer != LayerMask.NameToLayer("UI")).ToArray();
         if (hasProbes && probesOff.Length > 0)
             s.Add(Level.Info, "Probes off", Plural(probesOff.Length, "moving object"),
-                "Light Probes is Off on these renderers, so they ignore baked light. Set it to Blend Probes. (Guide ch. 2)", GameObjects(probesOff));
+                "Light Probes is Off on these renderers, so they ignore baked light. Set it to Blend Probes. (Unity guide ch. 2)", GameObjects(probesOff));
+
+        if (groups.Length > 0)
+        {
+            var noDering = groups.Where(g => !g.dering).ToArray();
+            if (noDering.Length > 0)
+                s.Add(Level.Info, "Remove Ringing", "Off on " + Plural(noDering.Length, "group"),
+                    "If probe-lit objects show odd dark or bright patches near strong lights, tick Remove Ringing (it blurs probes slightly). Leave it off if you see no ringing. (Unity guide ch. 20)",
+                    GameObjects(noDering));
+
+            float spacing = ProbeSpacing(groups);
+            if (spacing > 2.5f)
+                s.Add(Level.Info, "Probe spacing", "About " + spacing.ToString("0.#") + " m",
+                    "Sparse probes let light leak: an object near a bright probe looks too bright. Add probes where light changes and two rows on each side of walls; Anchor Override on a renderer picks where it samples. (Unity guide ch. 21)",
+                    GameObjects(groups));
+
+            var scenes = groups.Select(g => g.gameObject.scene).Distinct().Count();
+            if (scenes > 1)
+                s.Add(Level.Info, "Probes in several scenes", scenes + " loaded scenes",
+                    "When scenes with probes are loaded or unloaded at runtime, call LightProbes.Tetrahedralize(), or probe-lit objects use the wrong probes. (Unity guide ch. 23)");
+        }
+
+        if (ls != null && ls.bakedGI && hasProbes)
+        {
+            var prop = typeof(LightingSettings).GetProperty("lightProbeSampleCountMultiplier");
+            if (prop != null)
+            {
+                float mult = Convert.ToSingle(prop.GetValue(ls, null));
+                s.Add(mult <= 1f ? Level.Info : Level.Good, "Probe Sample Multiplier", mult.ToString("0.#"),
+                    "If probe-lit objects flicker as they move, raise Light Probe Sample Multiplier in the Lighting window (the guide goes from 1 to 32). If it is missing, untick Use legacy Light Probe sample counts in Project Settings > Graphics. (Unity guide ch. 22)");
+            }
+        }
 
         var refl = FindAll<ReflectionProbe>().Where(p => p.enabled).ToArray();
         var metal = renderers.Where(r => r.sharedMaterials.Any(IsMetallic)).ToArray();
@@ -570,7 +624,7 @@ public class LightingCheckWindow : EditorWindow
         {
             if (metal.Length > 0)
                 s.Add(Level.Warn, "Reflection probes", "None",
-                    $"{Plural(metal.Length, "metallic object")} reflect only the sky and look wrong indoors. Add Reflection Probes around them and bake. (Guide ch. 2)",
+                    $"{Plural(metal.Length, "metallic object")} reflect only the sky and look wrong indoors. Add Reflection Probes around them and bake. (Unity guide ch. 2)",
                     GameObjects(metal));
             else
                 s.Add(Level.Off, "Reflection probes", "None");
@@ -581,7 +635,7 @@ public class LightingCheckWindow : EditorWindow
             var unbaked = refl.Where(p => p.mode == ReflectionProbeMode.Baked && p.bakedTexture == null).ToArray();
             if (unbaked.Length > 0)
                 s.Add(Level.Warn, "Not baked", Plural(unbaked.Length, "reflection probe"),
-                    "Baked reflection probes show nothing until you Generate Lighting. (Guide ch. 2)", GameObjects(unbaked));
+                    "Baked reflection probes show nothing until you Generate Lighting. (Unity guide ch. 2)", GameObjects(unbaked));
         }
         return s;
     }
@@ -592,6 +646,53 @@ public class LightingCheckWindow : EditorWindow
         comps.Where(c => c != null).Select(c => (Object)c.gameObject).Distinct().ToArray();
 
     static string Nice(string enumName) => ObjectNames.NicifyVariableName(enumName);
+
+    // Average distance from each probe to its nearest neighbour (sampled for big groups).
+    static float ProbeSpacing(LightProbeGroup[] groups)
+    {
+        var pts = groups.SelectMany(g => g.probePositions.Select(pp => g.transform.TransformPoint(pp))).ToArray();
+        if (pts.Length < 2) return 0f;
+        int step = Mathf.Max(1, pts.Length / 300);
+        float sum = 0f; int n = 0;
+        for (int i = 0; i < pts.Length; i += step)
+        {
+            float best = float.MaxValue;
+            for (int j = 0; j < pts.Length; j++) if (j != i) best = Mathf.Min(best, (pts[i] - pts[j]).sqrMagnitude);
+            sum += Mathf.Sqrt(best); n++;
+        }
+        return sum / n;
+    }
+
+    // Occupied texels of the baked lightmaps (exact when Unity exposes it, otherwise the atlas size).
+    static void AddTexels(Section s, int maps)
+    {
+        long texels = 0; bool exact = false;
+        var method = typeof(Lightmapping).GetMethod("GetLightmapConvergence", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        try
+        {
+            if (method != null)
+            {
+                for (int i = 0; i < maps; i++)
+                {
+                    var conv = method.Invoke(null, new object[] { i });
+                    var field = conv.GetType().GetField("occupiedTexelCount");
+                    if (field == null) { texels = 0; break; }
+                    texels += Convert.ToInt64(field.GetValue(conv));
+                }
+                exact = texels > 0;
+            }
+        }
+        catch (Exception) { texels = 0; }
+        if (!exact)
+        {
+            texels = 0;
+            foreach (var lm in LightmapSettings.lightmaps)
+                if (lm.lightmapColor != null) texels += (long)lm.lightmapColor.width * lm.lightmapColor.height;
+        }
+        float m = texels / 1000000f;
+        s.Add(m >= 8f ? Level.Warn : m > 1f ? Level.Info : Level.Good, exact ? "Occupied texels" : "Lightmap texels", m.ToString("0.##") + " million",
+            "About 1 million bakes quickly; 8 million or more makes every bake slow. Lower the resolution, light small props with probes and don't bake hidden faces. (Unity guide ch. 24, 25)");
+    }
 
     static bool HasLightmapUVs(MeshRenderer r)
     {
