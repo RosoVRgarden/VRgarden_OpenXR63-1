@@ -19,9 +19,10 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 public class SwimLocomotionProvider : LocomotionProvider
 {
     [Header("Water")]
-    [Tooltip("Trigger collider of the water. If empty, a GameObject with the name below is searched at start.")]
+    [Tooltip("Objects with this tag are water: you swim inside any of their trigger colliders.")]
+    [SerializeField] string m_WaterTag = "water";
+    [Tooltip("Optional extra water volume that isn't tagged.")]
     [SerializeField] Collider m_WaterVolume;
-    [SerializeField] string m_WaterObjectName = "Water";
     [Tooltip("Keep the chest just below the water surface so the head floats above it.")]
     [SerializeField] bool m_StayBelowSurface = true;
     [SerializeField] float m_SurfaceMargin = 0.05f;
@@ -67,6 +68,9 @@ public class SwimLocomotionProvider : LocomotionProvider
     public Vector3 swimVelocity => m_Velocity;
 
     XROrigin m_XROrigin;
+    readonly System.Collections.Generic.List<Collider> m_Waters = new System.Collections.Generic.List<Collider>();
+    Collider m_CurrentWater;
+    float m_NextWaterRefresh;
     CharacterController m_CharacterController;
     readonly XROriginMovement m_Movement = new XROriginMovement();
     Vector3 m_Velocity;
@@ -93,14 +97,9 @@ public class SwimLocomotionProvider : LocomotionProvider
         if (m_JumpProvider == null && m_XROrigin != null)
             m_JumpProvider = m_XROrigin.GetComponentInChildren<JumpProvider>();
 
-        if (m_WaterVolume == null && !string.IsNullOrEmpty(m_WaterObjectName))
-        {
-            var go = GameObject.Find(m_WaterObjectName);
-            if (go != null) m_WaterVolume = go.GetComponent<Collider>();
-        }
-
-        if (m_WaterVolume == null)
-            Debug.LogWarning($"[Swim] No water volume found (looking for '{m_WaterObjectName}').", this);
+        RefreshWater();
+        if (m_Waters.Count == 0)
+            Debug.LogWarning($"[Swim] No water found: tag the water's trigger collider '{m_WaterTag}'.", this);
     }
 
     protected virtual void OnEnable()
@@ -120,10 +119,13 @@ public class SwimLocomotionProvider : LocomotionProvider
 
     void Update()
     {
-        if (m_XROrigin == null || m_WaterVolume == null || m_LeftHand == null || m_RightHand == null)
+        if (m_XROrigin == null || m_LeftHand == null || m_RightHand == null)
             return;
 
-        bool inWater = IsInside(m_WaterVolume, BodyPoint());
+        if (Time.time >= m_NextWaterRefresh) RefreshWater();   // picks up water added or removed at runtime
+        Collider water = WaterAt(BodyPoint());
+        if (water != null) m_CurrentWater = water;
+        bool inWater = water != null;
         if (inWater != isInWater) SetInWater(inWater);
 
         if (!isInWater)
@@ -160,9 +162,9 @@ public class SwimLocomotionProvider : LocomotionProvider
 
         Vector3 motion = m_Velocity * dt;
 
-        if (m_StayBelowSurface)
+        if (m_StayBelowSurface && m_CurrentWater != null)
         {
-            float maxY = m_WaterVolume.bounds.max.y - m_SurfaceMargin - BodyPoint().y;
+            float maxY = m_CurrentWater.bounds.max.y - m_SurfaceMargin - BodyPoint().y;
             if (motion.y > maxY)
             {
                 motion.y = Mathf.Max(0f, maxY);
@@ -216,6 +218,27 @@ public class SwimLocomotionProvider : LocomotionProvider
         if (m_CharacterController != null)
             return m_CharacterController.transform.TransformPoint(m_CharacterController.center);
         return m_XROrigin.Camera != null ? m_XROrigin.Camera.transform.position : m_XROrigin.transform.position;
+    }
+
+    /// <summary>All trigger colliders on objects tagged as water (plus the optional extra volume).</summary>
+    void RefreshWater()
+    {
+        m_NextWaterRefresh = Time.time + 1f;
+        m_Waters.Clear();
+        if (m_WaterVolume != null) m_Waters.Add(m_WaterVolume);
+        GameObject[] tagged;
+        try { tagged = GameObject.FindGameObjectsWithTag(m_WaterTag); }
+        catch (UnityException) { tagged = new GameObject[0]; }   // tag not defined in the project
+        foreach (var go in tagged)
+            foreach (var c in go.GetComponentsInChildren<Collider>())
+                if (c.isTrigger && !m_Waters.Contains(c)) m_Waters.Add(c);
+    }
+
+    Collider WaterAt(Vector3 point)
+    {
+        foreach (var c in m_Waters)
+            if (c != null && IsInside(c, point)) return c;
+        return null;
     }
 
     static bool IsInside(Collider col, Vector3 point)
