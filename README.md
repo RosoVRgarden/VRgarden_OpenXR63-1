@@ -10,7 +10,7 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 
 ## VR hands controls
 
-| | **Left hand** | **Right hand** |
+| | **Left hand (locomotion)** | **Right hand (interaction)** |
 |---|---|---|
 | **Joystick** (Vive: trackpad) | Move, 2.5 m/s | Continuous turn, 75°/s |
 | **Grip** | Grab · climb | Grab · climb |
