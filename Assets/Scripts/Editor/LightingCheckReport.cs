@@ -13,8 +13,12 @@ using Object = UnityEngine.Object;
 /// based on Unity's "Lightmapping Troubleshooting Guide" (chapter numbers in the tips).
 /// Read-only: it never changes the scene. Hover over a line to see the recommendation.
 /// </summary>
-public class LightingCheckWindow : EditorWindow
+public class LightingCheckReport
 {
+    readonly System.Action m_Repaint;
+
+    public LightingCheckReport(System.Action repaint) { m_Repaint = repaint; }
+
     const string k_GuideUrl = "https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Troubleshooting";
 
     enum Level { Info, Good, Warn, Bad, Off }
@@ -24,6 +28,8 @@ public class LightingCheckWindow : EditorWindow
         public Level level;
         public string label, value, tip;
         public Object[] targets;
+        public string button;
+        public System.Action action;
     }
 
     class Section
@@ -31,9 +37,11 @@ public class LightingCheckWindow : EditorWindow
         public string title;
         public readonly List<Row> rows = new List<Row>();
 
-        public void Add(Level level, string label, string value, string tip = null, params Object[] targets)
+        public Row Add(Level level, string label, string value, string tip = null, params Object[] targets)
         {
-            rows.Add(new Row { level = level, label = label, value = value, tip = tip, targets = targets });
+            var r = new Row { level = level, label = label, value = value, tip = tip, targets = targets };
+            rows.Add(r);
+            return r;
         }
     }
 
@@ -42,21 +50,13 @@ public class LightingCheckWindow : EditorWindow
     bool m_NeedsRefresh = true;
     GUIStyle m_Dot, m_Value, m_Title;
 
-    [MenuItem("Tools/VRgarden/Lighting Check")]
-    static void Open()
-    {
-        var w = GetWindow<LightingCheckWindow>("Lighting Check");
-        w.minSize = new Vector2(440, 320);
-        w.m_NeedsRefresh = true;
-    }
-
-    void OnEnable()
+    public void Enable()
     {
         Lightmapping.bakeCompleted += MarkDirty;
         EditorSceneManager.activeSceneChangedInEditMode += OnSceneChanged;
     }
 
-    void OnDisable()
+    public void Disable()
     {
         Lightmapping.bakeCompleted -= MarkDirty;
         EditorSceneManager.activeSceneChangedInEditMode -= OnSceneChanged;
@@ -67,7 +67,7 @@ public class LightingCheckWindow : EditorWindow
     void MarkDirty()
     {
         m_NeedsRefresh = true;
-        Repaint();
+        m_Repaint?.Invoke();
     }
 
     // ------------------------------------------------------------------ GUI
@@ -92,7 +92,7 @@ public class LightingCheckWindow : EditorWindow
         m_Title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13 };
     }
 
-    void OnGUI()
+    public void OnGUI()
     {
         InitStyles();
         if (m_NeedsRefresh || m_Sections == null)
@@ -105,6 +105,8 @@ public class LightingCheckWindow : EditorWindow
         {
             GUILayout.Label("Lighting Check", m_Title);
             GUILayout.FlexibleSpace();
+            if (GUILayout.Button(new GUIContent("VR safe", "Open the VRgarden wiki page Light Settings: the recommended values used in the VR safe section"), EditorStyles.miniButton, GUILayout.Width(55)))
+                Application.OpenURL("https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Light-Settings");
             if (GUILayout.Button(new GUIContent("Guide", "Open the VRgarden Troubleshooting page (wiki)"), EditorStyles.miniButton, GUILayout.Width(55)))
                 Application.OpenURL(k_GuideUrl);
             if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55)))
@@ -161,7 +163,11 @@ public class LightingCheckWindow : EditorWindow
             GUILayout.Label(new GUIContent(r.value, r.tip), m_Value);
 
             var valid = r.targets == null ? null : r.targets.Where(t => t != null).ToArray();
-            if (valid != null && valid.Length > 0)
+            if (r.action != null)
+            {
+                if (GUILayout.Button(new GUIContent(r.button, r.tip), EditorStyles.miniButton, GUILayout.Width(50))) r.action();
+            }
+            else if (valid != null && valid.Length > 0)
             {
                 if (GUILayout.Button(new GUIContent("Select", valid.Length > 1 ? $"Select all {valid.Length}" : null),
                         EditorStyles.miniButton, GUILayout.Width(50)))
@@ -203,12 +209,111 @@ public class LightingCheckWindow : EditorWindow
         bool bakedGI = hasSettings && ls.bakedGI;
         bool baked = Lightmapping.lightingDataAsset != null;
 
+        m_Sections.Add(VRSafeSection(hasSettings, ls, lights));
         m_Sections.Add(SettingsSection(hasSettings, ls, bakedLights, contributors));
         m_Sections.Add(BakeSection(bakedGI, baked, bakedLights, contributors));
         m_Sections.Add(EnvironmentSection(hasSettings, ls, renderers));
         m_Sections.Add(LightsSection(hasSettings, ls, lights, bakedLights));
         m_Sections.Add(ObjectsSection(bakedGI, contributors, lightmapped));
         m_Sections.Add(ProbesSection(hasSettings ? ls : null, renderers, contributors, dynamicRenderers));
+    }
+
+    // 0. VR safe: the project's settings against the recommendations of the VRgarden wiki page "Light Settings" (PCVR values).
+    const string k_Wiki = " (VRgarden wiki: Light Settings)";
+
+    Section VRSafeSection(bool hasSettings, LightingSettings ls, Light[] lights)
+    {
+        var s = new Section { title = "VR safe" };
+        if (hasSettings && ls.bakedGI)
+        {
+            // Mixed Lighting
+            string mode = ls.mixedBakeMode.ToString();
+            const string mixedAbout = "Shadowmask: baked shadows in the distance, realtime shadows close to the camera; up to 4 overlapping Mixed lights. " +
+                "Baked Indirect: realtime direct light, baked bounce light; good with moving lights, moderate cost. " +
+                "Subtractive: cheapest, but only the directional light casts realtime shadows. (Unity guide ch. 7)";
+            Row mixedRow;
+            if (mode == "Shadowmask")
+                mixedRow = s.Add(Level.Good, "Mixed Lighting", "Shadowmask (Shadowmask)", "Recommended: the best compromise for large environments.\n\n" + mixedAbout + k_Wiki);
+            else
+                mixedRow = s.Add(Level.Info, "Mixed Lighting", (mode == "IndirectOnly" ? "Baked Indirect" : "Subtractive") + " (Shadowmask)",
+                    "Shadowmask is recommended for large environments. It only matters if you use Mixed lights.\n\n" + mixedAbout + k_Wiki);
+            mixedRow.button = "Select";
+            mixedRow.action = () => EditorApplication.ExecuteMenuItem("Window/Rendering/Lighting");
+
+            // Samples and bounces
+            int d = ls.directSampleCount, ind = ls.indirectSampleCount, env = ls.environmentSampleCount, b = ls.maxBounces;
+            s.Add(d < 32 ? Level.Warn : d <= 64 ? Level.Good : Level.Info, "Direct Samples", d + " (32–64)",
+                (d < 32 ? "Too low: baked shadows will be noisy.\n\n" : d > 64 ? "Higher than needed: longer bakes.\n\n" : "") +
+                "Rays for direct light: they set how clean baked shadows are. Raise it only if soft baked shadows are noisy. (Unity guide ch. 13)" + k_Wiki);
+            s.Add(ind < 32 ? Level.Warn : ind >= 256 && ind <= 512 ? Level.Good : Level.Info, "Indirect Samples", ind + " (256–512)",
+                (ind < 32 ? "Too low: noisy bounce light and bright speckles (fireflies).\n\n" : ind < 256 ? "Quick-test value (32–128): use 256–512 for the final bake; denoisers need at least 256.\n\n" : ind > 512 ? "High-end value (500–2000+): smoother but much longer bakes.\n\n" : "") +
+                "Rays for bounced light: low = noisy, high = smooth. If fireflies remain, raise it further and use a denoiser (OIDN). (Unity guide ch. 13, 14, 16)" + k_Wiki);
+            s.Add(env < 32 ? Level.Warn : env <= 128 ? Level.Good : Level.Info, "Environment Samples", env + " (32–128)",
+                (env < 32 ? "Too low: sky lighting will be noisy.\n\n" : env > 128 ? "Higher than typical: slightly longer bakes.\n\n" : "") +
+                "Rays for the skybox / environment lighting. Raise it if sky lighting is noisy (check by turning off the other lights). (Unity guide ch. 13)" + k_Wiki);
+            s.Add(b == 0 ? Level.Bad : b < 2 ? Level.Warn : b <= 3 ? Level.Good : Level.Info, "Bounces", b + " (2–3)",
+                (b == 0 ? "No bounce light will be baked.\n\n" : b < 2 ? "Too few: flat, dark interiors.\n\n" : b > 3 ? "Slower bakes: 5–10 only for interiors with bright walls.\n\n" : "") +
+                "How many times light bounces: more = more realistic, and the bake time grows with each bounce. (Unity guide ch. 1, 24)" + k_Wiki);
+
+            // Resolution, padding, size
+            float res = ls.lightmapResolution;
+            s.Add(res < 5f ? Level.Warn : res < 20f ? Level.Info : res <= 40f ? Level.Good : res <= 60f ? Level.Info : Level.Warn, "Lightmap Resolution", res.ToString("0.#") + " (20–40)",
+                (res < 20f ? "Low: blurry or stepped shadows and light leaks.\n\n" : res > 60f ? "Too high: much more memory and much longer bakes (80–120 is for close-up high-end interiors).\n\n" : res > 40f ? "PC/console range (40–60): sharper but heavier.\n\n" : "") +
+                "Texels per metre. Doubling it makes the bake about 4 times longer: give important surfaces more detail with Scale In Lightmap instead. (Unity guide ch. 11, 12, 18)" + k_Wiki);
+            int pad = ls.lightmapPadding;
+            s.Add(pad < 2 ? Level.Warn : pad <= 4 ? Level.Good : Level.Info, "Lightmap Padding", pad + " (2–4)",
+                (pad < 2 ? "Too small: seams and light bleeding between objects.\n\n" : pad > 4 ? "More than needed: wastes lightmap space.\n\n" : "") +
+                "Space between objects in the lightmap; more helps with bright or emissive surfaces. (Unity guide ch. 10)" + k_Wiki);
+            int size = ls.lightmapMaxSize;
+            s.Add(size == 1024 || size == 2048 ? Level.Good : Level.Info, "Max Lightmap Size", size + " (1024–2048)",
+                (size >= 4096 ? "For large, detailed scenes: more memory per lightmap.\n\n" : size < 1024 ? "Small: many lightmaps, large objects may look blurry.\n\n" : "") +
+                "Resolution of each lightmap texture: larger = fewer maps but more memory each. Raise it if large objects (terrain, floors) look blurry. (Unity guide ch. 11)" + k_Wiki);
+
+            // Ambient occlusion
+            if (ls.ao)
+            {
+                bool strong = ls.aoExponentIndirect > 2f || ls.aoExponentDirect > 1f;
+                s.Add(strong ? Level.Warn : Level.Good, "Ambient Occlusion", $"On · indirect {ls.aoExponentIndirect:0.#} · direct {ls.aoExponentDirect:0.#} · {ls.aoMaxDistance:0.#} m",
+                    (strong ? "Strong: AO is easily overdone, corners become dirty and dark. " : "") + "Adds depth to corners in the lightmap. Factor = intensity, Max Distance = range of the darkening." + k_Wiki);
+            }
+            else
+                s.Add(Level.Off, "Ambient Occlusion", "Off", "Baked AO adds depth to corners for free at runtime; it can be overdone easily." + k_Wiki);
+
+            // Compression
+            string comp = ls.lightmapCompression.ToString();
+            s.Add(comp == "LowQuality" ? Level.Warn : comp == "None" ? Level.Info : Level.Good, "Compression", Nice(comp),
+                (comp == "LowQuality" ? "Low quality causes banding and blocky lightmaps: use Normal or High Quality.\n\n" : comp == "None" ? "Off: more memory.\n\n" : "") +
+                "Compression saves memory and is usually safe to leave on; if you see banding, use High Quality or None. (Unity guide ch. 19)" + k_Wiki);
+        }
+        else
+            s.Add(Level.Off, "Baked GI", "Off · bake settings not used", "The lightmapping recommendations apply when Baked Global Illumination is on." + k_Wiki);
+
+        // Rendering path and MSAA (URP)
+        var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        if (urp != null)
+        {
+            var so = new SerializedObject(urp);
+            var list = so.FindProperty("m_RendererDataList");
+            int index = so.FindProperty("m_DefaultRendererIndex").intValue;
+            var data = list != null && index < list.arraySize ? list.GetArrayElementAtIndex(index).objectReferenceValue as UniversalRendererData : null;
+            if (data != null)
+            {
+                string path = data.renderingMode.ToString();
+                bool deferred = path.StartsWith("Deferred");
+                s.Add(deferred ? Level.Warn : Level.Good, "Rendering Path", path.Replace("Plus", "+") + " (Forward+)",
+                    (deferred ? "Deferred is not VR friendly: no MSAA and high memory. Use Forward+ for PCVR or Forward for mobile VR. " : path == "Forward" ? "Forward: few lights, low cost, best for mobile VR. " : "Forward+: many lights, good for PCVR and indoor scenes; still bake lights where you can. ") + "Set it in the URP Renderer asset." + k_Wiki, data);
+            }
+            int msaa = urp.msaaSampleCount;
+            s.Add(msaa >= 4 ? Level.Good : msaa == 2 ? Level.Info : Level.Warn, "MSAA", (msaa <= 1 ? "Off" : msaa + "x") + " (4x)",
+                (msaa <= 1 ? "Turn on Anti Aliasing (MSAA) in the URP asset, 4x is a good choice: jagged edges are very visible in the headset. " : msaa == 2 ? "2x: 4x gives cleaner edges in VR. " : "") + "MSAA is important in a headset." + k_Wiki, urp);
+        }
+
+        // Many realtime lights: bake them
+        int realtime = lights.Count(l => l.lightmapBakeType == LightmapBakeType.Realtime && l.type != LightType.Directional);
+        if (realtime > 8)
+            s.Add(Level.Info, "Realtime lights", realtime + " (8 or fewer, sun not counted)",
+                "Many realtime lights are costly. Bake the ones that never move or change." + k_Wiki);
+        return s;
     }
 
     // 1. Lighting Settings asset (Lighting window > Scene tab)
@@ -240,8 +345,7 @@ public class LightingCheckWindow : EditorWindow
                 "Realtime GI together with Baked GI makes bakes much longer and costs performance at runtime. Turn it off unless you need it. (Unity guide ch. 24)");
         s.Add(Level.Info, "Lightmapper", ls.lightmapper.ToString().Replace("Progressive", "Progressive "),
             "GPU is much faster. If a bake fails or looks wrong, try the other one and update the graphics driver. (Unity guide ch. 1)");
-        s.Add(Level.Info, "Mixed lighting", ls.mixedBakeMode.ToString().Replace("IndirectOnly", "Baked Indirect"),
-            "Shadowmask: up to 4 overlapping Mixed lights. Subtractive: only the directional light casts realtime shadows. (Unity guide ch. 7)");
+
 
 #pragma warning disable 618 // Auto Generate is marked obsolete in Unity 6.3 but still shown in the Lighting window
         if (ls.autoGenerate)
@@ -249,36 +353,11 @@ public class LightingCheckWindow : EditorWindow
                 "Untick Auto Generate in the Lighting window and bake with Generate Lighting. Auto baking re-bakes after every change and can give unexpected environment lighting. (Unity guide ch. 8)");
 #pragma warning restore 618
 
-        if (ls.maxBounces == 0)
-            s.Add(Level.Bad, "Bounces", "0", "No indirect light will be baked. Use 2 or more bounces. (Unity guide ch. 1)");
-        else
-            s.Add(ls.maxBounces > 4 ? Level.Info : Level.Good, "Bounces", ls.maxBounces.ToString(),
-                "Bake time grows with each bounce; 2-4 is usually enough. (Unity guide ch. 24)");
-
         if (ls.indirectScale <= 0f)
             s.Add(Level.Bad, "Indirect Intensity", "0", "Indirect light and emissive surfaces bake black. Set Indirect Intensity to 1. (Unity guide ch. 1, 3)");
         else if (ls.indirectScale > 1f)
             s.Add(Level.Warn, "Indirect Intensity", ls.indirectScale.ToString("0.##"),
                 "Values above 1 are not physically correct. Prefer 1 and adjust the lights instead. (Unity guide ch. 1)");
-
-        float res = ls.lightmapResolution;
-        s.Add(res < 5f ? Level.Warn : Level.Good, "Lightmap Resolution", res.ToString("0.#") + " texels/m",
-            res < 5f
-                ? "Low resolution gives blurry or stepped shadows and light leaks. Try 10-20 texels per metre, and use Scale In Lightmap on important objects. Doubling it makes the bake about 4 times longer. (Unity guide ch. 11, 12, 18)"
-                : "Doubling the resolution makes the bake about 4 times longer. Lower Scale In Lightmap on small or evenly lit objects. (Unity guide ch. 11)");
-
-        if (ls.lightmapPadding < 2)
-            s.Add(Level.Warn, "Lightmap Padding", ls.lightmapPadding + " texels",
-                "Too little space between UV islands causes seams and bleeding. Use at least 2 texels. (Unity guide ch. 10)");
-
-        s.Add(Level.Info, "Max Lightmap Size", ls.lightmapMaxSize.ToString(),
-            "Raise it if large objects (terrain, floors) look blurry or there are many small lightmaps. (Unity guide ch. 11)");
-
-        string comp = ls.lightmapCompression.ToString();
-        s.Add(comp == "LowQuality" ? Level.Warn : Level.Good, "Compression", Nice(comp),
-            comp == "LowQuality"
-                ? "Low quality compression causes banding and blocky lightmaps. Use Normal or High quality. (Unity guide ch. 19)"
-                : "If you see banding, use High Quality or None. (Unity guide ch. 19)");
 
         bool nonDirectional = ls.directionalityMode.ToString() == "NonDirectional";
         s.Add(nonDirectional ? Level.Warn : Level.Good, "Directional Mode", nonDirectional ? "Non-Directional" : "Directional",
@@ -287,15 +366,6 @@ public class LightingCheckWindow : EditorWindow
                 : "Directional lightmaps keep some normal-map detail. For full specular response use Mixed lights. (Unity guide ch. 4, 5)");
 
         bool filtered = ls.filteringMode.ToString() != "None";
-        s.Add(ls.directSampleCount < 32 ? Level.Warn : Level.Good, "Direct Samples", ls.directSampleCount.ToString(),
-            "Raise it if soft baked shadows are noisy. (Unity guide ch. 13)");
-        s.Add(ls.indirectSampleCount < 256 ? Level.Warn : Level.Good, "Indirect Samples", ls.indirectSampleCount.ToString(),
-            ls.indirectSampleCount < 256
-                ? "Too few rays: noisy indirect light and bright speckles (fireflies). Use at least 256 (denoisers need it); 1024 or more for final bakes. (Unity guide ch. 13, 14, 16)"
-                : "For final bakes with fireflies, raise it further (the guide's clean example uses 4K-16K with the OIDN denoiser). (Unity guide ch. 14)");
-        s.Add(ls.environmentSampleCount < 256 ? Level.Warn : Level.Good, "Environment Samples", ls.environmentSampleCount.ToString(),
-            "Raise it if sky lighting is noisy. Check by turning off the other lights. (Unity guide ch. 13)");
-
         string denoise = ls.denoiserTypeIndirect.ToString().Replace("OpenImage", "OIDN");
         if (!filtered)
             s.Add(ls.indirectSampleCount < 1024 ? Level.Warn : Level.Info, "Filtering", "None",
