@@ -43,10 +43,10 @@ namespace Quixel
         Vector2 m_Scroll;
         string m_Log = "";
 
-        [MenuItem("Tools/VRgarden/Manual Material Importer (Fab)")]
+        [MenuItem("Tools/VRgarden/Material Importer (Quixel Fab)")]
         public static void Open()
         {
-            var w = GetWindow<MegascansManualImporter>("Megascans Importer");
+            var w = GetWindow<MegascansManualImporter>("Material Importer");
             w.minSize = new Vector2(420, 560);
         }
 
@@ -56,7 +56,7 @@ namespace Quixel
         {
             m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
 
-            EditorGUILayout.LabelField("Megascans / Fab material importer", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Material Importer (Quixel Fab)", EditorStyles.boldLabel);
             EditorGUILayout.LabelField("Load the folder you downloaded from Fab (unzipped), check the slots, then press Create Material. " +
                                        "You can also drag textures from the Project window into any slot.", EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(4);

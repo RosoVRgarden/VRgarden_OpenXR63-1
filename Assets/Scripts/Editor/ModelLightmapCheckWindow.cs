@@ -60,10 +60,10 @@ public class ModelLightmapCheckWindow : EditorWindow
     Vector2 m_Scroll;
     GUIStyle m_Dot, m_Value, m_Title;
 
-    [MenuItem("Tools/VRgarden/Model Lightmap Check")]
+    [MenuItem("Tools/VRgarden/Lightmap Model Check")]
     static void Open()
     {
-        var w = GetWindow<ModelLightmapCheckWindow>("Model Lightmap Check");
+        var w = GetWindow<ModelLightmapCheckWindow>("Lightmap Model Check");
         w.minSize = new Vector2(460, 360);
         w.UseSelection();
     }
@@ -139,7 +139,7 @@ public class ModelLightmapCheckWindow : EditorWindow
         InitStyles();
         using (new EditorGUILayout.HorizontalScope())
         {
-            GUILayout.Label("Model Lightmap Check", m_Title);
+            GUILayout.Label("Lightmap Model Check", m_Title);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button(new GUIContent("Guide", "Open the VRgarden Troubleshooting page (wiki)"), EditorStyles.miniButton, GUILayout.Width(55)))
                 Application.OpenURL(k_GuideUrl);
@@ -272,7 +272,7 @@ public class ModelLightmapCheckWindow : EditorWindow
     Section ModelSection(string path, ModelImporter importer, List<MeshInfo> meshes, Bounds b)
     {
         var s = new Section { title = "Model" };
-        s.Add(Level.Info, "File", System.IO.Path.GetFileName(path), path, m_Model);
+        s.Add(Level.Info, "File", System.IO.Path.GetFileName(path), path + "\nSelect: the file in the Project window (import settings).", m_Model);
         s.Add(Level.Info, "Meshes", $"{Plural(meshes.Count, "mesh")} · {meshes.Sum(m => m.triangles):N0} triangles");
 
         var size = b.size;
@@ -413,40 +413,50 @@ public class ModelLightmapCheckWindow : EditorWindow
         return s;
     }
 
-    // 4b. Materials that make the model look too dark
+    // 4b. Materials: one line each, with how much light they reflect
     Section MaterialsSection(List<MeshInfo> meshes)
     {
         var s = new Section { title = "Materials" };
         // Materials of the instances in the scene (they may be remapped), otherwise of the model asset.
-        var meshSet = new HashSet<Mesh>(meshes.Select(m => m.mesh));
-        var sceneRenderers = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
-            .Where(r => { var mf = r.GetComponent<MeshFilter>(); return mf != null && meshSet.Contains(mf.sharedMesh); }).Cast<Renderer>().ToArray();
+        var sceneRenderers = SceneRenderers(meshes).Cast<Renderer>().ToArray();
         var renderers = sceneRenderers.Length > 0 ? sceneRenderers : m_Model.GetComponentsInChildren<Renderer>(true);
         var mats = renderers.SelectMany(r => r.sharedMaterials).Where(m => m != null).Distinct().ToArray();
-        if (mats.Length == 0) return s;
+        bool hasProbe = Object.FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length > 0;
 
-        var halfMetal = mats.Where(m => m.HasProperty("_Metallic") && !HasMap(m, "_MetallicGlossMap") &&
-                                        m.GetFloat("_Metallic") > 0.1f && m.GetFloat("_Metallic") < 0.9f).ToArray();
-        if (halfMetal.Length > 0)
-            s.Add(Level.Warn, "Half metal", string.Join(", ", halfMetal.Select(m => $"{m.name} ({m.GetFloat("_Metallic"):0.##})")),
-                "Metallic between 0.1 and 0.9 is rare in real materials. A metallic surface loses its diffuse colour and only reflects its surroundings, so in a dim room it looks almost black. Use 0 for wood, paint, plaster, stone, fabric; 1 only for bare metal. (Unity guide ch. 2)",
-                halfMetal.Cast<Object>().ToArray());
+        const string about = "Reflectivity: how much light the surface mirrors when seen straight on (estimated from Metallic and the base colour); " +
+            "the rest shows its own colour. Smoothness decides whether reflections are blurred (matte) or sharp (mirror-like).";
+        foreach (var m in mats)
+        {
+            bool metalMap = HasMap(m, "_MetallicGlossMap");
+            float metal = m.HasProperty("_Metallic") ? m.GetFloat("_Metallic") : 0f;
+            float smooth = m.HasProperty("_Smoothness") ? m.GetFloat("_Smoothness") : m.HasProperty("_Glossiness") ? m.GetFloat("_Glossiness") : 0f;
+            bool half = !metalMap && metal > 0.1f && metal < 0.9f;
+            bool dark = IsVeryDark(m);
+            bool bareMetal = (metalMap || metal >= 0.9f) && !hasProbe;
 
-        var metal = mats.Where(m => (m.HasProperty("_Metallic") && m.GetFloat("_Metallic") >= 0.9f) || HasMap(m, "_MetallicGlossMap")).ToArray();
-        if (metal.Length > 0 && Object.FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length == 0)
-            s.Add(Level.Info, "Metal without reflections", string.Join(", ", metal.Select(m => m.name)),
-                "Metal shows only what it reflects. Without a Reflection Probe nearby it reflects the sky and looks wrong indoors. Add a Reflection Probe and bake. (Unity guide ch. 2)",
-                metal.Cast<Object>().ToArray());
+            string tip = about;
+            if (half) tip = "Half metal: Metallic between 0.1 and 0.9 is rare in real materials. A metallic surface loses its colour and only reflects its surroundings, so in a dim room it looks almost black. Use 0 for wood, paint, plaster, stone, fabric; 1 only for bare metal. (Unity guide ch. 2)\n\n" + tip;
+            if (dark) tip = "Very dark colour: darker than about RGB 50 (coal), it absorbs almost all light and bounces nothing. (Unity guide ch. 2)\n\n" + tip;
+            if (bareMetal) tip = "Metal without a Reflection Probe reflects only the sky and looks wrong indoors. Add a Reflection Probe and bake. (Unity guide ch. 2)\n\n" + tip;
 
-        var dark = mats.Where(IsVeryDark).ToArray();
-        if (dark.Length > 0)
-            s.Add(Level.Info, "Very dark colour", string.Join(", ", dark.Select(m => m.name)),
-                "Base colours darker than about RGB 50 (coal) absorb almost all light and bounce nothing. Keep colours physically plausible. (Unity guide ch. 2)",
-                dark.Cast<Object>().ToArray());
-
-        if (halfMetal.Length == 0 && dark.Length == 0)
-            s.Add(Level.Good, "Materials", Plural(mats.Length, "material") + " checked");
+            string value = metalMap
+                ? $"Metallic map · Smoothness ×{smooth:0.##} ({Reflectivity(m, metal, smooth, true)})"
+                : $"Metallic {metal:0.##} · Smoothness {smooth:0.##} ({Reflectivity(m, metal, smooth, false)})";
+            s.Add(half ? Level.Warn : dark || bareMetal ? Level.Info : Level.Good, m.name, value, tip, m);
+        }
         return s;
+    }
+
+    /// <summary>Rough share of light mirrored at normal incidence (F0) and how sharp the reflection is.</summary>
+    static string Reflectivity(Material m, float metal, float smooth, bool metalMap)
+    {
+        string look = smooth < 0.2f ? "matte" : smooth < 0.5f ? "satin" : smooth < 0.8f ? "glossy" : "mirror-like";
+        if (metalMap) return "varies across the surface, read from the texture";
+        string colorProp = m.HasProperty("_BaseColor") ? "_BaseColor" : m.HasProperty("_Color") ? "_Color" : null;
+        Color c = colorProp != null ? m.GetColor(colorProp).linear : Color.gray;
+        float lum = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+        float f0 = Mathf.Lerp(0.04f, Mathf.Max(0.04f, lum), metal);   // non-metals reflect about 4 %
+        return $"reflects about {f0 * 100f:0}%, {look}";
     }
 
     static bool HasMap(Material m, string prop) => m.HasProperty(prop) && m.GetTexture(prop) != null;
@@ -464,14 +474,7 @@ public class ModelLightmapCheckWindow : EditorWindow
     Section SceneSection(string path, List<MeshInfo> meshes, float res)
     {
         var s = new Section { title = "In this scene" };
-        const string staticTip = "Static (Contribute GI ticked): the object is baked into lightmaps. Its lighting is fixed and free at runtime, but it must not move. " +
-            "Not static: the object is lit in realtime by Realtime/Mixed lights and gets baked light only from Light Probes. Use it for doors, grabbable and animated objects. " +
-            "Set it in the Inspector: the Static checkbox (top right) or Mesh Renderer > Lighting > Contribute Global Illumination. After changing it, Generate Lighting again. (Unity guide ch. 1, 2)";
-        s.Add(Level.Info, "Static or not?", "Static → baked lightmaps · Not static → realtime + light probes", staticTip);
-        var meshSet = new HashSet<Mesh>(meshes.Select(m => m.mesh));
-        var renderers = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
-            .Where(r => { var mf = r.GetComponent<MeshFilter>(); return mf != null && mf.sharedMesh != null && meshSet.Contains(mf.sharedMesh); })
-            .ToArray();
+        var renderers = SceneRenderers(meshes);
         if (renderers.Length == 0)
         {
             s.Add(Level.Off, "Instances", "Not in the open scene", "Drag the model into the scene to check its renderers.");
@@ -480,16 +483,6 @@ public class ModelLightmapCheckWindow : EditorWindow
 
         var roots = renderers.Select(r => PrefabUtility.GetOutermostPrefabInstanceRoot(r.gameObject) ?? r.gameObject).Distinct().ToArray();
         s.Add(Level.Info, "Instances", Plural(roots.Length, "instance"), null, roots.Cast<Object>().ToArray());
-        var bakedParts = renderers.Where(r => (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & StaticEditorFlags.ContributeGI) != 0).ToArray();
-        var liveParts = renderers.Except(bakedParts).ToArray();
-        s.Add(Level.Info, "Lighting", $"{bakedParts.Length} baked (static) · {liveParts.Length} realtime + probes",
-            "Baked parts need Generate Lighting after any change; realtime parts need light probes around them to receive baked light.",
-            GameObjectsOf(bakedParts.Concat(liveParts).Cast<Component>()));
-        var notBakedYet = bakedParts.Where(r => r.receiveGI == ReceiveGI.Lightmaps && r.lightmapIndex < 0 && !Lightmapping.isRunning).ToArray();
-        if (notBakedYet.Length > 0)
-            s.Add(Level.Warn, "Not baked yet", Plural(notBakedYet.Length, "static renderer"),
-                "These parts are static but have no lightmap yet (made static after the last bake). Press Generate Lighting in the Lighting window.",
-                GameObjectsOf(notBakedYet));
 
         var lightPositions = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
             .Where(l => l.type != LightType.Directional).Select(l => l.transform.position).ToArray();
@@ -497,30 +490,52 @@ public class ModelLightmapCheckWindow : EditorWindow
         var aroundLight = renderers.Where(r => r.bounds.size.magnitude < 2f && lightPositions.Any(lp => r.bounds.Contains(lp))).ToArray();
         // Animated, physics or interactable parts move: they must not be static.
         var moving = renderers.Where(Moves).ToArray();
+        var staticParts = renderers.Where(IsStatic).ToArray();
+        var notStatic = renderers.Where(r => !IsStatic(r) && !aroundLight.Contains(r) && !moving.Contains(r)).ToArray();
+
+        string state = staticParts.Length == renderers.Length ? "Static · baked lightmaps"
+            : staticParts.Length == 0 ? "Not static · realtime + light probes"
+            : $"Partly static · {staticParts.Length} of {renderers.Length} parts baked";
+        string tip = "Static (Contribute GI and Reflection Probe Static ticked): baked into lightmaps and reflections; the lighting is free at runtime, but the object must not move. " +
+            "Not static: lit in realtime and by Light Probes; use it for objects with a script, grabbable or animated objects.\n\n";
+        if (notStatic.Length > 0)
+            tip += $"{Plural(notStatic.Length, "part")} that don't move are not static, so they aren't baked and don't bounce light. " +
+                   "To fix: tick Static (top right of the Inspector), or in its dropdown tick Contribute Global Illumination and Reflection Probe Static, then press Generate Lighting. " +
+                   "The Fix button does it for you (parts under 30 cm get Light Probes).";
+        else if (staticParts.Length > 0)
+            tip += "After moving or changing static parts, press Generate Lighting again.";
+        else
+            tip += "If this model never moves, tick Static and press Generate Lighting to bake it.";
+        tip += " (Unity guide ch. 1, 2)";
+        var staticRow = s.Add(notStatic.Length > 0 ? Level.Warn : Level.Good, "Static", state, tip, GameObjectsOf(renderers));
+        if (notStatic.Length > 0)
+        {
+            staticRow.button = "Fix";
+            staticRow.action = () => MakeStatic(notStatic);
+        }
+
+        var notBakedYet = staticParts.Where(r => r.receiveGI == ReceiveGI.Lightmaps && r.lightmapIndex < 0 && !Lightmapping.isRunning).ToArray();
+        if (notBakedYet.Length > 0)
+        {
+            var bakeRow = s.Add(Level.Warn, "Not baked yet", Plural(notBakedYet.Length, "static part"),
+                "These parts are static but have no lightmap yet (made static after the last bake). Open opens the Lighting window: press Generate Lighting there.");
+            bakeRow.button = "Open";
+            bakeRow.action = () => EditorApplication.ExecuteMenuItem("Window/Rendering/Lighting");
+        }
         if (moving.Length > 0)
-            s.Add(Level.Info, "Moving parts", Plural(moving.Length, "renderer") + " (animated, physics or grabbable)",
-                "These parts move, so they stay dynamic and get baked light from the light probes. (Unity guide ch. 2)",
+            s.Add(Level.Info, "Moving parts", Plural(moving.Length, "part") + " (script, grabbable, animated or physics)",
+                "These parts have a script, are grabbable, animated or physics objects, so they are assumed to move and must stay not static. They get baked light from the light probes. Parts without any of these should be static. (Unity guide ch. 2)",
                 GameObjectsOf(moving));
-        var notStatic = renderers.Where(r => (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & StaticEditorFlags.ContributeGI) == 0 && !aroundLight.Contains(r) && !moving.Contains(r)).ToArray();
-        var lampOff = aroundLight.Where(r => (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & StaticEditorFlags.ContributeGI) == 0).ToArray();
+        var lampOff = aroundLight.Where(r => !IsStatic(r)).ToArray();
         if (lampOff.Length > 0)
-            s.Add(Level.Good, "Around a light", Plural(lampOff.Length, "renderer") + " kept out of the bake",
-                "These parts contain a light (e.g. a lamp shade). Leaving Contribute GI off stops them blocking the light during the bake; light probes still light them. (Unity guide ch. 1, 14)",
+            s.Add(Level.Good, "Around a light", Plural(lampOff.Length, "part") + " kept out of the bake",
+                "These parts contain a light (e.g. a lamp shade). Leaving them not static stops them blocking the light during the bake; light probes still light them. (Unity guide ch. 1, 14)",
                 GameObjectsOf(lampOff));
         var lampOn = aroundLight.Except(lampOff).ToArray();
         if (lampOn.Length > 0)
-            s.Add(Level.Warn, "Around a light", Plural(lampOn.Length, "renderer") + " contain a light",
-                "A light inside this static mesh is blocked during the bake and can create fireflies. Untick Contribute GI on the lamp part, or move the light out of it. (Unity guide ch. 1, 14)",
+            s.Add(Level.Warn, "Around a light", Plural(lampOn.Length, "part") + " contain a light",
+                "A light inside this static mesh is blocked during the bake and can create fireflies. Untick Static (Contribute GI) on the lamp part, or move the light out of it. (Unity guide ch. 1, 14)",
                 GameObjectsOf(lampOn));
-        if (notStatic.Length > 0)
-        {
-            var row = s.Add(Level.Warn, "Contribute GI", Plural(notStatic.Length, "renderer") + " not static",
-                "Renderers without Contribute GI aren't baked and don't bounce light. If the model doesn't move, Fix ticks Contribute GI on them (big parts get lightmaps, parts under 30 cm get Light Probes). (Unity guide ch. 1)");
-            row.button = "Fix";
-            row.action = () => MakeStatic(notStatic);
-        }
-        else
-            s.Add(Level.Good, "Contribute GI", "All renderers");
 
         var smallLightmapped = renderers.Where(r => r.receiveGI == ReceiveGI.Lightmaps && r.bounds.size.magnitude < 0.3f &&
                                                    (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & StaticEditorFlags.ContributeGI) != 0).ToArray();
@@ -587,18 +602,38 @@ public class ModelLightmapCheckWindow : EditorWindow
         return s;
     }
 
+    /// <summary>
+    /// A part is assumed to move if it, or its parents up to the model's instance root, has a script
+    /// (including grabbable/interactable components), an Animator/Animation or a Rigidbody. Everything else should be static.
+    /// </summary>
     static bool Moves(Component c)
     {
-        foreach (var comp in c.GetComponentsInParent<Component>(true))
+        var root = PrefabUtility.GetOutermostPrefabInstanceRoot(c.gameObject);
+        Transform stop = root != null ? root.transform : (c.transform.parent != null ? c.transform.parent : c.transform);
+        for (Transform t = c.transform; t != null; t = t.parent)
         {
-            if (comp is Animator || comp is Animation || comp is Rigidbody) return true;
-            var n = comp != null ? comp.GetType().Name : "";
-            if (n.EndsWith("Interactable")) return true;
+            foreach (var comp in t.GetComponents<Component>())
+                if (comp is MonoBehaviour || comp is Animator || comp is Animation || comp is Rigidbody) return true;
+            if (t == stop) break;
         }
         return false;
     }
 
     static Object[] GameObjectsOf(IEnumerable<Component> comps) => comps.Select(c => (Object)c.gameObject).Distinct().ToArray();
+
+    const StaticEditorFlags k_LightingStatic = StaticEditorFlags.ContributeGI | StaticEditorFlags.ReflectionProbeStatic;
+
+    /// <summary>Static for lighting = Contribute GI and Reflection Probe Static both ticked.</summary>
+    static bool IsStatic(Component r) => (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & k_LightingStatic) == k_LightingStatic;
+
+    /// <summary>The model's renderers in the open scene (found by their meshes).</summary>
+    static MeshRenderer[] SceneRenderers(List<MeshInfo> meshes)
+    {
+        var set = new HashSet<Mesh>(meshes.Select(m => m.mesh));
+        return Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
+            .Where(r => { var mf = r.GetComponent<MeshFilter>(); return mf != null && mf.sharedMesh != null && set.Contains(mf.sharedMesh); })
+            .ToArray();
+    }
 
     // ------------------------------------------------------------- actions
 
@@ -615,7 +650,7 @@ public class ModelLightmapCheckWindow : EditorWindow
         Undo.RecordObjects(renderers.Select(r => (Object)r.gameObject).Concat(renderers).ToArray(), "Contribute GI");
         foreach (var r in renderers)
         {
-            var flags = GameObjectUtility.GetStaticEditorFlags(r.gameObject) | StaticEditorFlags.ContributeGI;
+            var flags = GameObjectUtility.GetStaticEditorFlags(r.gameObject) | k_LightingStatic;
             GameObjectUtility.SetStaticEditorFlags(r.gameObject, flags);
             r.receiveGI = r.bounds.size.magnitude < 0.3f ? ReceiveGI.LightProbes : ReceiveGI.Lightmaps;
         }

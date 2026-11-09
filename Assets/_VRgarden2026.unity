@@ -3738,7 +3738,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 2147483647
+  m_StaticEditorFlags: 0
   m_IsActive: 1
 --- !u!108 &922774573
 Light:
@@ -9095,6 +9095,10 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: -6754674874353905211, guid: 18a851cee17137a4f89c0ef87102d0b1, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 65
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 18a851cee17137a4f89c0ef87102d0b1, type: 3}
       propertyPath: m_Name
       value: Ceiling
@@ -10413,6 +10417,7 @@ SceneRoots:
   - {fileID: 804088788}
   - {fileID: 290216175}
   - {fileID: 922774574}
+  - {fileID: 1631136668}
   - {fileID: 799814267}
   - {fileID: 2102345875}
   - {fileID: 1560920348}
@@ -10420,4 +10425,3 @@ SceneRoots:
   - {fileID: 440881755}
   - {fileID: 344694901}
   - {fileID: 2033822566}
-  - {fileID: 1631136668}

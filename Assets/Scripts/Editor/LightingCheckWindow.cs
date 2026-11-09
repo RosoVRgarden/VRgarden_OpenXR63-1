@@ -473,12 +473,19 @@ public class LightingCheckWindow : EditorWindow
         int byProbes = contributors.Length - lightmapped.Length;
         if (contributors.Length == 0)
         {
-            s.Add(bakedGI ? Level.Warn : Level.Off, "Contribute GI", "No objects",
-                "Nothing will be baked. Tick Static (or Contribute Global Illumination) on walls, floors and other non-moving objects. (Unity guide ch. 1)");
+            s.Add(bakedGI ? Level.Warn : Level.Off, "Static", "No objects",
+                "Nothing will be baked. Tick Static (Contribute Global Illumination and Reflection Probe Static) on walls, floors and other non-moving objects. (Unity guide ch. 1)");
             return s;
         }
-        s.Add(Level.Info, "Contribute GI", $"{lightmapped.Length} lightmapped · {byProbes} by light probes",
-            "Lightmaps for large static surfaces; Light Probes for small props save lightmap space. (Unity guide ch. 1)");
+        s.Add(Level.Info, "Static", $"{lightmapped.Length} lightmapped · {byProbes} by light probes",
+            "Static = Contribute GI and Reflection Probe Static ticked. Lightmaps for large static surfaces; Light Probes for small props save lightmap space. (Unity guide ch. 1)");
+
+        // Static for lighting needs both flags: Contribute GI alone is baked but missing from reflection probes.
+        var noReflection = contributors.Where(r => (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & StaticEditorFlags.ReflectionProbeStatic) == 0).ToArray();
+        if (noReflection.Length > 0)
+            s.Add(Level.Warn, "Partly static", Plural(noReflection.Length, "object") + " without Reflection Probe Static",
+                "These objects have Contribute GI but not Reflection Probe Static: they are baked into lightmaps but missing from baked reflections. Tick Static (top right of the Inspector), or tick Reflection Probe Static in its dropdown, then Generate Lighting.",
+                GameObjects(noReflection));
 
         // No second UV set
         var noUV = lightmapped.Where(r => !HasLightmapUVs(r)).ToArray();
