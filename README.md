@@ -8,10 +8,28 @@ Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.0.7 or later.
 
 Thanks to Another Creative Technologist, C-Through and ValemVR for their tutorials.
 
+## VR hands controls
+
+| | **Left hand** | **Right hand** |
+|---|---|---|
+| **Joystick** (Vive: trackpad) | Move, 2.5 m/s | Continuous turn, 75°/s |
+| **Grip** | Grab · climb | Grab · climb |
+| **Trigger** | Use the object you're holding | Use the object you're holding |
+| **A button** (Vive: trackpad click) | – | Jump, 1.25 m |
+| **Index fingertip** | Poke (lift button) | Poke (lift button) |
+| **In the Water** | Both grips together and sweep the arms to swim | (same) |
+
+- **Grab:** touch an object to grab it; distance grab (ray) is off.
+- **Teleport:** none.
+- **Hand models:** they animate with the grip and trigger.
+
 ## Change log
 
-Unity 6000.3.23 · URP (PC_RPAsset, Forward+) · XR Interaction Toolkit 3.3.2
-OpenXR · Main scene: `Assets/VRgarden2026.unity`
+Unity 6000.3.23
+URP (PC_RPAsset, Forward+)
+XR Interaction Toolkit 3.3.2
+OpenXR
+Main scene: `Assets/VRgarden2026.unity`
 
 ### Major Changes
 
@@ -19,13 +37,11 @@ OpenXR · Main scene: `Assets/VRgarden2026.unity`
 - New script `Assets/Scripts/SwimLocomotionProvider.cs` (XRI 3 locomotion provider) on `XR Origin > Locomotion > Swim`.
 - Hold both grips and sweep the controllers to swim; release grips to bring the hands forward without moving back. Water drag, max speed, buoyancy and vertical swimming are adjustable.
 - Only active inside the new **Water** cube (`Environment/Water`, 10 × 10 × 4 m trigger under the Floor, material `Assets/Materials/Water_Mat.mat`, double-sided transparent).
-- In water: gravity and jumping are suspended, restored on leaving the water.
-
+- 
 ### 2. Gravity and jump (A button)
 - Added XRI **Gravity Provider** (`Locomotion > Gravity`, ground check ignores triggers).
 - Added XRI **Jump Provider** (`Locomotion > Jump`) on the right controller A button (`<XRController>{RightHand}/{PrimaryButton}`), 1.25 m, hold-to-jump-higher, no double jump.
-- Note: the Move provider's 'Use Gravity' must stay ticked (in XRI 3.3 it drives the Gravity Provider).
-
+- 
 ### 3. Automatic door (Door_Animation)
 - New script `Assets/Scripts/AutoDoor.cs` on a new invisible trigger `Door_Animation > Door Trigger Zone`.
 - Door opens when the Player approaches, closes once the player is a door-width past the threshold; reverses smoothly mid-swing; works after teleporting.
@@ -46,7 +62,7 @@ OpenXR · Main scene: `Assets/VRgarden2026.unity`
 - `Assets/Scripts/lift.cs`: the lift now carries the player by its movement instead of parenting the XR Origin (no more rig distortion / falling through the platform).
 - **Continuous turn** on the right stick (`Locomotion > Turn`, 75°/s); Move now uses the left stick only.
 - Climb provider disables Move and Jump while climbing.
-- CharacterController radius 0.1 → 0.2 m.
+- CharacterController radius 0.1 → 0.2 m so it can interact with objects on the ground.
 - Poke interactors: handedness Left/Right, added (first) to each hand's Interaction Group.
 
 ### 8. Scene Status (beginner report)
@@ -70,21 +86,3 @@ OpenXR · Main scene: `Assets/VRgarden2026.unity`
 ### 11. Timeline Clip Offset Tool rewritten
 - `Assets/Scripts/Editor/TimelineOffsetEditor.cs`: saving and Undo fixed, 'Apply to all clips' limited to the selected character, Scene-view hook always active, normal selection kept (Shift only), no constant repainting, character ignored by the click, correct track-space conversion, facing direction option, typed position, Timeline refresh, clip markers in the Scene view.
 - Fills in the character, Timeline and Playable Director automatically from the selection.
----
-
-## MINOR CHANGES
-
-### Scene objects and settings
-- Crank post: bottom moved to the floor (no longer in the water), Box Collider added.
-- XR Origin **Capsule** disabled (replaced by the CharacterController for triggers).
-- Presence pad (`Animation > Presence Sphere > Collider`) tag changed from Player to new tag **pad**.
-- New tag: **pad**. New interaction layer: **Poke**.
-
-### Menus
-- Both tools moved to **Tools > VRgarden**: Manual Material Importer (Fab), Timeline Clip Offset Tool (old Tools/Quixel, Window/Quixel and Tools/Timeline entries removed).
-
-### Scene Status – layout refinements
-
-### Sun Controller – Inspector refinements
-- Synchronise Clock button under the Script field; Time of Day under North Offset; Month/Day sliders hidden (date from the clock).
-- 'Sun now' box: Place, Location (Lat/Long), Time of day, height, compass direction, day length.
