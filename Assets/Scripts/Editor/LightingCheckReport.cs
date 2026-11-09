@@ -48,7 +48,7 @@ public class LightingCheckReport
     List<Section> m_Sections;
     Vector2 m_Scroll;
     bool m_NeedsRefresh = true;
-    GUIStyle m_Dot, m_Value, m_Title;
+    GUIStyle m_Dot, m_Value, m_Title, m_SectionTitle;
 
     public void Enable()
     {
@@ -87,9 +87,10 @@ public class LightingCheckReport
     void InitStyles()
     {
         if (m_Dot != null) return;
-        m_Dot = new GUIStyle(EditorStyles.label) { fontSize = 12, alignment = TextAnchor.MiddleCenter };
+        m_Dot = new GUIStyle(EditorStyles.label) { fontSize = 13, alignment = TextAnchor.MiddleCenter };
         m_Value = new GUIStyle(EditorStyles.label) { wordWrap = true };
-        m_Title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13 };
+        m_Title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 };
+        m_SectionTitle = new GUIStyle(EditorStyles.foldoutHeader) { fontStyle = FontStyle.Bold };   // same as Scene Status
     }
 
     public void OnGUI()
@@ -129,15 +130,29 @@ public class LightingCheckReport
             EditorStyles.miniLabel);
 
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+        EditorGUILayout.Space(4);
         foreach (var s in m_Sections)
-        {
-            if (s.rows.Count == 0) continue;
-            EditorGUILayout.Space(6);
-            GUILayout.Label(s.title, EditorStyles.boldLabel);
-            foreach (var r in s.rows) DrawRow(r);
-        }
+            DrawSection(s);
         EditorGUILayout.Space(8);
         EditorGUILayout.EndScrollView();
+    }
+
+    // Same look as Scene Status: a bold foldout header (click to hide/show) and the rows in a highlighted box.
+    void DrawSection(Section s)
+    {
+        if (s.rows.Count == 0) return;
+        string key = "LightingCheck.Fold." + s.title;
+        int warnings = s.rows.Count(r => r.level == Level.Warn || r.level == Level.Bad);
+        string title = s.title + (warnings > 0 ? $"   ({warnings} to check)" : "");
+
+        bool open = SessionState.GetBool(key, true);
+        bool newOpen = EditorGUILayout.Foldout(open, title, true, m_SectionTitle);
+        if (newOpen != open) SessionState.SetBool(key, newOpen);
+        if (!newOpen) return;
+
+        using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            foreach (var r in s.rows) DrawRow(r);
+        EditorGUILayout.Space(4);
     }
 
     void Legend(Level l, string text)
