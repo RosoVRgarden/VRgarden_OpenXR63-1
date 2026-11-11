@@ -46,7 +46,7 @@ public class SwimLocomotionProvider : LocomotionProvider
     [SerializeField] float m_MaxSwimSpeed = 3f;
     [Tooltip("Higher = you glide less after each stroke.")]
     [SerializeField] float m_WaterDrag = 1.2f;
-    [Tooltip("Upward (+) or downward (-) acceleration in water. 0 = neutral buoyancy.")]
+    [Tooltip("Upward (+) or downward (-) acceleration in water (m/s²). Positive = you float back up to the surface (head out of the water) when you stop swimming. 0 = you stay where you are.")]
     [SerializeField] float m_Buoyancy = 0f;
     [SerializeField] bool m_AllowVerticalSwimming = true;
 
@@ -78,8 +78,10 @@ public class SwimLocomotionProvider : LocomotionProvider
     bool m_HasPrev;
     bool m_MoveProviderHadGravity;
     bool m_MoveProviderWasEnabled;
-    bool m_GravityProviderHadGravity;
-    bool m_JumpProviderWasEnabled;
+    GravityProvider[] m_Gravities = new GravityProvider[0];
+    JumpProvider[] m_Jumps = new JumpProvider[0];
+    bool[] m_GravityHad = new bool[0];
+    bool[] m_JumpWasEnabled = new bool[0];
 
     protected override void Awake()
     {
@@ -96,6 +98,17 @@ public class SwimLocomotionProvider : LocomotionProvider
             m_GravityProvider = m_XROrigin.GetComponentInChildren<GravityProvider>();
         if (m_JumpProvider == null && m_XROrigin != null)
             m_JumpProvider = m_XROrigin.GetComponentInChildren<JumpProvider>();
+
+        // All of them: if an XR Origin has two Gravity Providers, the second one would pull you under water.
+        if (m_XROrigin != null)
+        {
+            m_Gravities = m_XROrigin.GetComponentsInChildren<GravityProvider>(true);
+            m_Jumps = m_XROrigin.GetComponentsInChildren<JumpProvider>(true);
+        }
+        if (m_GravityProvider != null && System.Array.IndexOf(m_Gravities, m_GravityProvider) < 0) m_Gravities = AddTo(m_Gravities, m_GravityProvider);
+        if (m_JumpProvider != null && System.Array.IndexOf(m_Jumps, m_JumpProvider) < 0) m_Jumps = AddTo(m_Jumps, m_JumpProvider);
+        m_GravityHad = new bool[m_Gravities.Length];
+        m_JumpWasEnabled = new bool[m_Jumps.Length];
 
         RefreshWater();
         if (m_Waters.Count == 0)
@@ -241,6 +254,12 @@ public class SwimLocomotionProvider : LocomotionProvider
         return null;
     }
 
+    static T[] AddTo<T>(T[] array, T item)
+    {
+        var list = new System.Collections.Generic.List<T>(array) { item };
+        return list.ToArray();
+    }
+
     static bool IsInside(Collider col, Vector3 point)
     {
         if (!col.enabled || !col.gameObject.activeInHierarchy) return false;
@@ -252,32 +271,33 @@ public class SwimLocomotionProvider : LocomotionProvider
     {
         isInWater = value;
 
-        if (m_GravityProvider != null)
+        for (int i = 0; i < m_Gravities.Length; i++)
         {
+            var g = m_Gravities[i];
+            if (g == null) continue;
             if (value)
             {
-                m_GravityProviderHadGravity = m_GravityProvider.useGravity;
-                m_GravityProvider.useGravity = false;
-                m_GravityProvider.ResetFallForce();   // don't keep falling speed into the water
+                m_GravityHad[i] = g.useGravity;
+                g.useGravity = false;
+                g.ResetFallForce();   // don't keep falling speed into the water
             }
             else
             {
-                m_GravityProvider.ResetFallForce();
-                m_GravityProvider.useGravity = m_GravityProviderHadGravity;
+                g.ResetFallForce();
+                g.useGravity = m_GravityHad[i];
             }
         }
 
-        if (m_JumpProvider != null)
+        for (int i = 0; i < m_Jumps.Length; i++)
         {
+            var j = m_Jumps[i];
+            if (j == null) continue;
             if (value)
             {
-                m_JumpProviderWasEnabled = m_JumpProvider.enabled;
-                m_JumpProvider.enabled = false;
+                m_JumpWasEnabled[i] = j.enabled;
+                j.enabled = false;
             }
-            else
-            {
-                m_JumpProvider.enabled = m_JumpProviderWasEnabled;
-            }
+            else j.enabled = m_JumpWasEnabled[i];
         }
 
         if (m_MoveProvider != null)

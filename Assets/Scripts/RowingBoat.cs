@@ -27,12 +27,12 @@ public class RowingBoat : MonoBehaviour
     public Vector2 hullHalfSize = new Vector2(0.6f, 1.25f);
 
     [Header("Rowing")]
-    [Tooltip("How much of the hands' pulling speed becomes boat speed.")]
-    public float strokePower = 0.7f;
-    [Tooltip("How strongly pulling harder with one hand turns the boat (degrees/s per m/s).")]
+    [Tooltip("Boat speed (m/s) gained per metre of power stroke with both hands. Only the power half of each full rowing cycle counts.")]
+    public float strokePower = 1.5f;
+    [Tooltip("How strongly a longer stroke with one hand turns the boat (degrees/s per m/s of difference).")]
     public float turnPower = 40f;
-    [Tooltip("Hand speeds below this (m/s) are ignored, so small movements don't row.")]
-    public float minHandSpeed = 0.3f;
+    [Tooltip("Shortest hand movement (m) that counts as a stroke. The hand must also come back this far before a stroke is recognised, so small wobbles don't row.")]
+    public float minStrokeLength = 0.1f;
     public float maxSpeed = 2.5f;
     public float maxTurnSpeed = 60f;
     [Tooltip("Higher = the boat glides less after each stroke.")]
@@ -53,7 +53,7 @@ public class RowingBoat : MonoBehaviour
     }
 
     /// <summary>
-    /// Rows the boat. Strokes are the hands' pulling speed towards the stern (m/s; + = pulling back, - = pushing).
+    /// Rows the boat. Strokes are the metres of power stroke given this frame by each hand (+ = forwards, - = backwards).
     /// Pulling harder with the left hand turns the boat right, like a real oar. Returns how the boat moved.
     /// </summary>
     public void Row(float leftStroke, float rightStroke, float dt, out Vector3 deltaPosition, out float deltaYaw)
@@ -61,8 +61,9 @@ public class RowingBoat : MonoBehaviour
         deltaPosition = Vector3.zero;
         deltaYaw = 0f;
 
-        speed += strokePower * (leftStroke + rightStroke) * dt;
-        turnSpeed += turnPower * (leftStroke - rightStroke) * dt;
+        float dvL = strokePower * leftStroke, dvR = strokePower * rightStroke;
+        speed += 0.5f * (dvL + dvR);
+        turnSpeed += turnPower * (dvL - dvR);
         speed = Mathf.Clamp(speed * Mathf.Exp(-drag * dt), -maxSpeed, maxSpeed);
         turnSpeed = Mathf.Clamp(turnSpeed * Mathf.Exp(-turnDrag * dt), -maxTurnSpeed, maxTurnSpeed);
         if (Mathf.Abs(speed) < 0.001f && Mathf.Abs(turnSpeed) < 0.01f) return;

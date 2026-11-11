@@ -182,16 +182,19 @@ public class BoatRowingProvider : LocomotionProvider
         Transform bt = m_Boat.transform;
         Vector3 left = bt.InverseTransformPoint(m_LeftHand.position);
         Vector3 right = bt.InverseTransformPoint(m_RightHand.position);
-        float strokeL = 0f, strokeR = 0f;
-        if (m_HasPrev)
+        if (!m_HasPrev)
         {
-            strokeL = Stroke(left, m_PrevLeft, IsGripping(m_LeftGripInput, true), dt);
-            strokeR = Stroke(right, m_PrevRight, IsGripping(m_RightGripInput, false), dt);
+            m_LeftStroke.Reset();
+            m_RightStroke.Reset();
+            m_HasPrev = true;
         }
-        m_PrevLeft = left;
-        m_PrevRight = right;
-        m_HasPrev = true;
+        float reversal = m_Boat.minStrokeLength;
+        m_LeftStroke.Update(left.z, IsGripping(m_LeftGripInput, true), dt, reversal);
+        m_RightStroke.Update(right.z, IsGripping(m_RightGripInput, false), dt, reversal);
 
+        // Each recognised power stroke is applied smoothly over a short time, not in one jump.
+        float strokeL = m_LeftStroke.Drain(dt, k_StrokeSmoothing);
+        float strokeR = m_RightStroke.Drain(dt, k_StrokeSmoothing);
         m_Boat.Row(strokeL, strokeR, dt, out Vector3 deltaPos, out float deltaYaw);
 
         // Carry the player with the boat (no parenting, like the lift).
@@ -200,6 +203,157 @@ public class BoatRowingProvider : LocomotionProvider
         o.position += deltaPos;
 
         m_Boat.PointOars(m_LeftHand, m_RightHand);
+    }
+
+    const float k_StrokeSmoothing = 0.2f;   // seconds
+    readonly HandStroke m_LeftStroke = new HandStroke();
+    readonly HandStroke m_RightStroke = new HandStroke();
+
+    /// <summary>
+    /// Recognises one hand's full rowing cycle before moving the boat.
+    /// The hand's movement along the boat is cut into phases: towards the stern (pulling) and towards the bow (pushing).
+    /// Two phases in a row make a cycle: one is the power stroke, the other the recovery.
+    /// The power stroke is the half done with the grip held; if both (or neither) are, it is the faster half
+    /// (pulling wins unless pushing is clearly faster). Only the power stroke moves the boat, so a cycle never
+    /// moves it both ways. The very first stroke waits until its recovery has shown which half was the power.
+    /// </summary>
+    class HandStroke
+    {
+        const float k_MaxPhaseTime = 4f;      // slower phases are not part of a rowing cycle
+        const float k_PushMustBeFaster = 1.25f;
+
+        float m_Time, m_Grip;
+        int m_Dir;                             // -1 towards the stern, +1 towards the bow, 0 not started
+        float m_Start, m_Extreme;
+        float m_StartTime, m_ExtremeTime, m_GripAtStart, m_GripAtExtreme;
+        bool m_Init;
+
+        // previous finished phase
+        bool m_HasPrev, m_PrevApplied, m_PrevWasRecovery, m_PrevGrip;
+        int m_PrevDir;
+        float m_PrevDist, m_PrevSpeed, m_PrevDuration;
+
+        float m_Pending;                       // metres of power stroke still to give to the boat (+ = forwards)
+
+        public void Reset()
+        {
+            m_Init = false;
+            m_HasPrev = false;
+            m_Pending = 0f;
+        }
+
+        public void Update(float z, bool gripping, float dt, float reversal)
+        {
+            m_Time += dt;
+            if (gripping) m_Grip += dt;
+            if (!m_Init)
+            {
+                m_Init = true;
+                m_Dir = 0;
+                MarkStart(z);
+                return;
+            }
+
+            if (m_Dir == 0)
+            {
+                // Waiting for a real movement; a resting hand doesn't start a phase.
+                if (Mathf.Abs(z - m_Start) >= reversal) m_Dir = z > m_Start ? 1 : -1;
+                else if (m_Time - m_StartTime > k_MaxPhaseTime) MarkStart(z);
+                if (m_Dir == 0) return;
+                m_Extreme = z;
+                m_ExtremeTime = m_Time;
+                m_GripAtExtreme = m_Grip;
+                return;
+            }
+
+            if ((z - m_Extreme) * m_Dir >= 0f)
+            {
+                // Still going the same way.
+                m_Extreme = z;
+                m_ExtremeTime = m_Time;
+                m_GripAtExtreme = m_Grip;
+            }
+            else if ((m_Extreme - z) * m_Dir >= reversal)
+            {
+                // The hand has clearly turned back: the phase ended at the extreme.
+                EndPhase();
+                m_Dir = -m_Dir;
+                m_Start = m_Extreme;
+                m_StartTime = m_ExtremeTime;
+                m_GripAtStart = m_GripAtExtreme;
+                m_Extreme = z;
+                m_ExtremeTime = m_Time;
+                m_GripAtExtreme = m_Grip;
+            }
+        }
+
+        void MarkStart(float z)
+        {
+            m_Start = m_Extreme = z;
+            m_StartTime = m_ExtremeTime = m_Time;
+            m_GripAtStart = m_GripAtExtreme = m_Grip;
+        }
+
+        void EndPhase()
+        {
+            float dist = Mathf.Abs(m_Extreme - m_Start);
+            float duration = Mathf.Max(0.05f, m_ExtremeTime - m_StartTime);
+            float speed = dist / duration;
+            bool grip = (m_GripAtExtreme - m_GripAtStart) > 0.5f * duration;
+            bool applied = false, recovery = false;
+
+            bool paired = m_HasPrev && m_PrevDir == -m_Dir && duration <= k_MaxPhaseTime && m_PrevDuration <= k_MaxPhaseTime;
+            if (paired)
+            {
+                if (m_PrevApplied)
+                {
+                    // The previous phase was the power stroke: this one is its recovery.
+                    recovery = true;
+                }
+                else
+                {
+                    int power = PowerDirection(m_Dir, grip, speed, m_PrevGrip, m_PrevSpeed);
+                    if (power == m_Dir)
+                    {
+                        if (grip) { Apply(m_Dir, dist); applied = true; }
+                    }
+                    else if (!m_PrevWasRecovery && m_PrevGrip)
+                    {
+                        // First cycle: the previous phase was the power stroke, apply it now.
+                        Apply(m_PrevDir, m_PrevDist);
+                        recovery = true;
+                    }
+                }
+            }
+
+            m_HasPrev = true;
+            m_PrevDir = m_Dir;
+            m_PrevDist = dist;
+            m_PrevSpeed = speed;
+            m_PrevDuration = duration;
+            m_PrevGrip = grip;
+            m_PrevApplied = applied;
+            m_PrevWasRecovery = recovery;
+        }
+
+        static int PowerDirection(int dirA, bool gripA, float speedA, bool gripB, float speedB)
+        {
+            bool pullGrip = dirA < 0 ? gripA : gripB, pushGrip = dirA < 0 ? gripB : gripA;
+            float pullSpeed = dirA < 0 ? speedA : speedB, pushSpeed = dirA < 0 ? speedB : speedA;
+            if (pullGrip != pushGrip) return pullGrip ? -1 : 1;
+            return pushSpeed > k_PushMustBeFaster * pullSpeed ? 1 : -1;
+        }
+
+        // Pulling (towards the stern) moves the boat forwards, pushing moves it backwards.
+        void Apply(int dir, float dist) { m_Pending += -dir * dist; }
+
+        public float Drain(float dt, float smoothing)
+        {
+            float take = m_Pending * (1f - Mathf.Exp(-dt / Mathf.Max(0.01f, smoothing)));
+            if (Mathf.Abs(m_Pending - take) < 0.0005f) take = m_Pending;
+            m_Pending -= take;
+            return take;
+        }
     }
 
     /// <summary>
@@ -226,14 +380,6 @@ public class BoatRowingProvider : LocomotionProvider
         if (!m_Boat.TryMove(delta)) return false;            // open water ends or the hull touches the shore
         m_Origin.transform.position += delta;
         return true;
-    }
-
-    float Stroke(Vector3 current, Vector3 previous, bool gripping, float dt)
-    {
-        if (!gripping) return 0f;
-        Vector3 v = (current - previous) / dt;
-        if (v.magnitude < m_Boat.minHandSpeed) return 0f;
-        return -v.z;   // pulling towards the stern moves the boat forwards
     }
 
     // ---------------------------------------------------------------- boarding
