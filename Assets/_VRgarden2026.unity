@@ -8501,7 +8501,26 @@ MonoBehaviour:
   m_WaterTag: water
   m_WaterVolume: {fileID: 0}
   m_StayBelowSurface: 1
-  m_SurfaceMargin: 0.05
+  m_SurfaceMargin: 0.25
+  m_SurfaceTag: surface
+  m_ExitInput:
+    m_UseReference: 0
+    m_Action:
+      m_Name: Exit Water
+      m_Type: 1
+      m_ExpectedControlType: 
+      m_Id: d1329c14-f533-44a8-8ef6-d8c533e3a489
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings: []
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: 0}
+  m_ExitSpeed: 1
+  m_ExitEaseInTime: 0.5
+  m_ExitEaseOutDistance: 0.4
+  m_StepInDistance: 0.6
+  m_MaxShoreSearch: 50
   m_LeftHand: {fileID: 804088791}
   m_RightHand: {fileID: 804088789}
   m_LeftStrokeInput:

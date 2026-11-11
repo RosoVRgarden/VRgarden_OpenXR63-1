@@ -1,4 +1,6 @@
 using Unity.XR.CoreUtils;
+using System.Collections;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
@@ -23,9 +25,26 @@ public class SwimLocomotionProvider : LocomotionProvider
     [SerializeField] string m_WaterTag = "water";
     [Tooltip("Optional extra water volume that isn't tagged.")]
     [SerializeField] Collider m_WaterVolume;
-    [Tooltip("Keep the chest just below the water surface so the head floats above it.")]
+    [Tooltip("Keep the body below the water surface so only the head floats above it.")]
     [SerializeField] bool m_StayBelowSurface = true;
-    [SerializeField] float m_SurfaceMargin = 0.05f;
+    [Tooltip("How far the middle of the body stays below the surface (m). Higher = the head is lower in the water.")]
+    [SerializeField] float m_SurfaceMargin = 0.25f;
+
+    [Header("Getting out")]
+    [Tooltip("Objects you can climb out onto (the floor, a jetty, the shore). Same tag as for the boat.")]
+    [SerializeField] string m_SurfaceTag = "surface";
+    [Tooltip("Button to get out of the water: A on Quest, trackpad click on Vive.")]
+    [SerializeField] InputActionProperty m_ExitInput = new InputActionProperty(new InputAction("Exit Water", InputActionType.Button));
+    [Tooltip("Speed of the automatic swim to the shore (m/s).")]
+    [SerializeField] float m_ExitSpeed = 1f;
+    [Tooltip("Time to reach full speed (s): a smooth start is more comfortable in VR.")]
+    [SerializeField] float m_ExitEaseInTime = 0.5f;
+    [Tooltip("Distance over which you slow down before reaching the shore (m).")]
+    [SerializeField] float m_ExitEaseOutDistance = 0.4f;
+    [Tooltip("How far onto the shore you are placed when you get out.")]
+    [SerializeField] float m_StepInDistance = 0.6f;
+    [Tooltip("How far the nearest shore is searched for.")]
+    [SerializeField] float m_MaxShoreSearch = 50f;
 
     [Header("Controllers")]
     [SerializeField] Transform m_LeftHand;
@@ -65,6 +84,7 @@ public class SwimLocomotionProvider : LocomotionProvider
     public UnityEvent onExitWater;
 
     public bool isInWater { get; private set; }
+    public bool isGettingOut => m_Exiting;
     public Vector3 swimVelocity => m_Velocity;
 
     XROrigin m_XROrigin;
@@ -82,6 +102,19 @@ public class SwimLocomotionProvider : LocomotionProvider
     JumpProvider[] m_Jumps = new JumpProvider[0];
     bool[] m_GravityHad = new bool[0];
     bool[] m_JumpWasEnabled = new bool[0];
+    bool m_Exiting, m_JumpRestorePending, m_PrevExitDevice, m_CCWasEnabled;
+    float m_ExitTime, m_EnterTime;
+    Vector3 m_ExitEdge, m_ExitLanding;
+
+    void Reset() => AddDefaultExitBindings();
+
+    void AddDefaultExitBindings()
+    {
+        var a = m_ExitInput.action;
+        if (m_ExitInput.reference != null || a == null || a.bindings.Count > 0) return;
+        a.AddBinding("<XRController>{RightHand}/{PrimaryButton}");
+        a.AddBinding("<ViveController>{RightHand}/trackpadClicked");
+    }
 
     protected override void Awake()
     {
@@ -110,6 +143,7 @@ public class SwimLocomotionProvider : LocomotionProvider
         m_GravityHad = new bool[m_Gravities.Length];
         m_JumpWasEnabled = new bool[m_Jumps.Length];
 
+        AddDefaultExitBindings();
         RefreshWater();
         if (m_Waters.Count == 0)
             Debug.LogWarning($"[Swim] No water found: tag the water's trigger collider '{m_WaterTag}'.", this);
@@ -121,19 +155,32 @@ public class SwimLocomotionProvider : LocomotionProvider
         // only enable actions defined directly in the inspector.
         if (m_LeftStrokeInput.reference == null) m_LeftStrokeInput.action?.Enable();
         if (m_RightStrokeInput.reference == null) m_RightStrokeInput.action?.Enable();
+        if (m_ExitInput.reference == null) m_ExitInput.action?.Enable();
     }
 
     protected virtual void OnDisable()
     {
         if (m_LeftStrokeInput.reference == null) m_LeftStrokeInput.action?.Disable();
         if (m_RightStrokeInput.reference == null) m_RightStrokeInput.action?.Disable();
+        if (m_ExitInput.reference == null) m_ExitInput.action?.Disable();
+        if (m_Exiting) StopExit();
         if (isInWater) SetInWater(false);
+        if (m_JumpRestorePending) RestoreJumps();
     }
 
     void Update()
     {
         if (m_XROrigin == null || m_LeftHand == null || m_RightHand == null)
             return;
+
+        // Jumping comes back only once the exit button is released, so the same press doesn't make you jump.
+        if (m_JumpRestorePending && !ExitHeld()) RestoreJumps();
+
+        if (m_Exiting)
+        {
+            ExitUpdate(Time.deltaTime);
+            return;
+        }
 
         if (Time.time >= m_NextWaterRefresh) RefreshWater();   // picks up water added or removed at runtime
         Collider water = WaterAt(BodyPoint());
@@ -151,6 +198,8 @@ public class SwimLocomotionProvider : LocomotionProvider
 
         float dt = Time.deltaTime;
         if (dt <= Mathf.Epsilon) return;
+
+        if (ExitPressed() && Time.time - m_EnterTime > 0.5f && TryGetOut()) return;
 
         // Hand positions in rig space, so our own movement doesn't feed back into the stroke.
         Transform originT = m_XROrigin.transform;
@@ -294,10 +343,10 @@ public class SwimLocomotionProvider : LocomotionProvider
             if (j == null) continue;
             if (value)
             {
-                m_JumpWasEnabled[i] = j.enabled;
+                if (!m_JumpRestorePending) m_JumpWasEnabled[i] = j.enabled;   // still waiting from the last exit: keep the saved state
                 j.enabled = false;
             }
-            else j.enabled = m_JumpWasEnabled[i];
+            else if (!ExitHeld()) j.enabled = m_JumpWasEnabled[i];
         }
 
         if (m_MoveProvider != null)
@@ -318,8 +367,141 @@ public class SwimLocomotionProvider : LocomotionProvider
 #pragma warning restore 618
         }
 
+        if (value) m_JumpRestorePending = false;
+        else if (ExitHeld()) m_JumpRestorePending = true;
+        if (value) m_EnterTime = Time.time;
+
         m_HasPrev = false;
         if (value) onEnterWater?.Invoke();
         else onExitWater?.Invoke();
+    }
+
+    // ---------------------------------------------------------------- getting out
+
+    /// <summary>Swims to the nearest shore tagged as surface and steps out onto it. Returns false if there is none.</summary>
+    public bool TryGetOut()
+    {
+        if (!isInWater || m_Exiting) return false;
+        Vector3 body = BodyPoint();
+        float waterTop = m_CurrentWater != null ? m_CurrentWater.bounds.max.y : body.y;
+        if (!NearestSurface(body, waterTop, out m_ExitEdge))
+        {
+            Debug.Log($"[Swim] No object tagged '{m_SurfaceTag}' within {m_MaxShoreSearch} m: swim to a ramp or ladder to get out.", this);
+            return false;
+        }
+
+        // A step onto the shore, away from the water.
+        Vector3 dir = m_ExitEdge - body;
+        dir.y = 0f;
+        dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.ProjectOnPlane(m_XROrigin.Camera.transform.forward, Vector3.up).normalized;
+        m_ExitLanding = m_ExitEdge + dir * m_StepInDistance;
+        foreach (var hit in Physics.RaycastAll(m_ExitLanding + Vector3.up * 2f, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+        {
+            if (hit.collider.GetComponentInParent<XROrigin>() != null) continue;
+            m_ExitLanding.y = hit.point.y;
+            break;
+        }
+
+        m_Exiting = true;
+        m_ExitTime = 0f;
+        m_Velocity = Vector3.zero;
+        if (m_CharacterController != null)
+        {
+            m_CCWasEnabled = m_CharacterController.enabled;
+            m_CharacterController.enabled = false;   // glide up to the edge without bumping into it
+        }
+        if (locomotionState != LocomotionState.Moving) TryStartLocomotionImmediately();
+        return true;
+    }
+
+    void ExitUpdate(float dt)
+    {
+        if (dt <= Mathf.Epsilon) return;
+        m_ExitTime += dt;
+        Vector3 body = BodyPoint();
+        Vector3 to = m_ExitEdge - body;
+        to.y = 0f;
+        float remaining = to.magnitude;
+        if (remaining > 0.001f)
+        {
+            float easeIn = Mathf.SmoothStep(0f, 1f, m_ExitTime / Mathf.Max(0.01f, m_ExitEaseInTime));
+            float easeOut = Mathf.Max(0.2f, Mathf.SmoothStep(0f, 1f, remaining / Mathf.Max(0.01f, m_ExitEaseOutDistance)));
+            float step = Mathf.Min(remaining, m_ExitSpeed * easeIn * easeOut * dt);
+            m_XROrigin.transform.position += to / remaining * step;
+            if (remaining - step > 0.001f) return;
+        }
+
+        // At the edge: step out, standing on the shore.
+        Transform cam = m_XROrigin.Camera.transform;
+        Transform o = m_XROrigin.transform;
+        o.position += new Vector3(m_ExitLanding.x - cam.position.x, 0f, m_ExitLanding.z - cam.position.z);
+        o.position = new Vector3(o.position.x, m_ExitLanding.y, o.position.z);
+        StopExit();
+        if (isInWater) SetInWater(false);
+    }
+
+    void StopExit()
+    {
+        m_Exiting = false;
+        m_Velocity = Vector3.zero;
+        if (m_CharacterController != null) m_CharacterController.enabled = m_CCWasEnabled;
+        if (locomotionState == LocomotionState.Moving) TryEndLocomotion();
+    }
+
+    void RestoreJumps()
+    {
+        m_JumpRestorePending = false;
+        for (int i = 0; i < m_Jumps.Length; i++)
+            if (m_Jumps[i] != null) m_Jumps[i].enabled = m_JumpWasEnabled[i];
+    }
+
+    /// <summary>Closest point (horizontally) on a collider tagged as surface that is not under the water.</summary>
+    bool NearestSurface(Vector3 from, float waterTop, out Vector3 point)
+    {
+        point = Vector3.zero;
+        float best = float.MaxValue;
+        GameObject[] tagged;
+        try { tagged = GameObject.FindGameObjectsWithTag(m_SurfaceTag); }
+        catch (UnityException) { tagged = new GameObject[0]; }
+        foreach (var go in tagged)
+            foreach (var col in go.GetComponentsInChildren<Collider>())
+            {
+                if (!col.enabled || col.isTrigger) continue;
+                if (col.bounds.max.y < waterTop - 0.3f) continue;   // a floor under the water is not a way out
+                Vector3 cp = CanUseClosestPoint(col) ? col.ClosestPoint(from) : col.ClosestPointOnBounds(from);
+                float d = Vector2.Distance(new Vector2(cp.x, cp.z), new Vector2(from.x, from.z));
+                if (d < best)
+                {
+                    best = d;
+                    point = cp;
+                }
+            }
+        return best <= m_MaxShoreSearch;
+    }
+
+    static bool CanUseClosestPoint(Collider c) =>
+        c is BoxCollider || c is SphereCollider || c is CapsuleCollider || (c is MeshCollider mc && mc.convex);
+
+    bool ExitPressed()
+    {
+        var a = m_ExitInput.action;
+        if (a != null && a.enabled && a.bindings.Count > 0) return a.WasPressedThisFrame();
+        bool now = ExitHeldDevice();
+        bool pressed = now && !m_PrevExitDevice;
+        m_PrevExitDevice = now;
+        return pressed;
+    }
+
+    bool ExitHeld()
+    {
+        var a = m_ExitInput.action;
+        if (a != null && a.enabled && a.bindings.Count > 0) return a.IsPressed();
+        return ExitHeldDevice();
+    }
+
+    static bool ExitHeldDevice()
+    {
+        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
+        return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool b) && b;
     }
 }
