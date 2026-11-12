@@ -10,16 +10,17 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 
 ## VR hands controls
 
-| | **Left hand (locomotion)** | **Right hand (interaction)** |
+| | **Left hand (interaction)** | **Right hand (locomotion)** |
 |---|---|---|
-| **Joystick** (Vive: trackpad) | Move (2.5 m/s) | Continuous turn (75°/s) |
+| **Joystick** (Vive: trackpad) | Continuous turn (75°/s) | Move (2.5 m/s) |
 | **Grip** | Grab · climb | Grab · climb |
 | **Trigger** | Use the object you're holding | Use the object you're holding |
-| **A button** (Vive: trackpad click) | – | Jump (1.25 m) |
+| **X button** (Vive: trackpad click) | Jump / Exit | - |
+| **A button** (Vive: trackpad click) |  | Jump / Exit |
 | **Index fingertip** | Poke (lift button) | Poke (lift button) |
 | **In the Water** | Sweep the arms to swim | Sweep the arms to swim |
 
-Notes: Grab touches an object to grab it; distance grab (ray) is off, no Teleport and Hand models animate with the grip and trigger.
+Notes: Exit is to exit the boat or the swimming.
 
 ## Change log
 
