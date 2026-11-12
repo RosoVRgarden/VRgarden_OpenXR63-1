@@ -20,7 +20,7 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | **Index fingertip** | Poke (lift button) | Poke (lift button) |
 | **In the Water** | Sweep the arms to swim | Sweep the arms to swim |
 
-Notes: Grab touches an object to grab it; distance grab (ray) is off, no Teleport and Hand models animate with the grip and trigger.
+Notes: Exit is to exit the boat or the swimming.
 
 ## Change log
 
