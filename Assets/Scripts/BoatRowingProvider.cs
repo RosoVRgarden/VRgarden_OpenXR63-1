@@ -33,7 +33,7 @@ public class BoatRowingProvider : LocomotionProvider
     [Tooltip("Grip value (float) of the right controller. Uses the XR device grip if empty.")]
     [SerializeField] InputActionProperty m_RightGripInput;
     [SerializeField, Range(0.05f, 1f)] float m_GripThreshold = 0.5f;
-    [Tooltip("Button to step out of the boat: A on Quest, trackpad click on Vive.")]
+    [Tooltip("Button to step out of the boat: A or X on Quest, trackpad click on Vive (either hand).")]
     [SerializeField] InputActionProperty m_ExitInput = new InputActionProperty(new InputAction("Exit Boat", InputActionType.Button));
 
     [Header("Seated")]
@@ -84,8 +84,10 @@ public class BoatRowingProvider : LocomotionProvider
     {
         var a = m_ExitInput.action;
         if (m_ExitInput.reference != null || a == null || a.bindings.Count > 0) return;
-        a.AddBinding("<XRController>{RightHand}/{PrimaryButton}");
+        a.AddBinding("<XRController>{RightHand}/{PrimaryButton}");      // A
+        a.AddBinding("<XRController>{LeftHand}/{PrimaryButton}");       // X
         a.AddBinding("<ViveController>{RightHand}/trackpadClicked");
+        a.AddBinding("<ViveController>{LeftHand}/trackpadClicked");
     }
 
     protected override void Awake()
@@ -588,9 +590,12 @@ public class BoatRowingProvider : LocomotionProvider
         return ExitHeldDevice();
     }
 
-    static bool ExitHeldDevice()
+    static bool ExitHeldDevice() =>
+        PrimaryHeld(UnityEngine.XR.XRNode.RightHand) || PrimaryHeld(UnityEngine.XR.XRNode.LeftHand);
+
+    static bool PrimaryHeld(UnityEngine.XR.XRNode node)
     {
-        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
+        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
         return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool b) && b;
     }
 

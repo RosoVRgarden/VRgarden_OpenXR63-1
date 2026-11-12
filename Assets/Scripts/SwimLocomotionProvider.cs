@@ -33,7 +33,7 @@ public class SwimLocomotionProvider : LocomotionProvider
     [Header("Getting out")]
     [Tooltip("Objects you can climb out onto (the floor, a jetty, the shore). Same tag as for the boat.")]
     [SerializeField] string m_SurfaceTag = "surface";
-    [Tooltip("Button to get out of the water: A on Quest, trackpad click on Vive.")]
+    [Tooltip("Button to get out of the water: A or X on Quest, trackpad click on Vive (either hand).")]
     [SerializeField] InputActionProperty m_ExitInput = new InputActionProperty(new InputAction("Exit Water", InputActionType.Button));
     [Tooltip("Speed of the automatic swim to the shore (m/s).")]
     [SerializeField] float m_ExitSpeed = 1f;
@@ -112,8 +112,10 @@ public class SwimLocomotionProvider : LocomotionProvider
     {
         var a = m_ExitInput.action;
         if (m_ExitInput.reference != null || a == null || a.bindings.Count > 0) return;
-        a.AddBinding("<XRController>{RightHand}/{PrimaryButton}");
+        a.AddBinding("<XRController>{RightHand}/{PrimaryButton}");      // A
+        a.AddBinding("<XRController>{LeftHand}/{PrimaryButton}");       // X
         a.AddBinding("<ViveController>{RightHand}/trackpadClicked");
+        a.AddBinding("<ViveController>{LeftHand}/trackpadClicked");
     }
 
     protected override void Awake()
@@ -499,9 +501,12 @@ public class SwimLocomotionProvider : LocomotionProvider
         return ExitHeldDevice();
     }
 
-    static bool ExitHeldDevice()
+    static bool ExitHeldDevice() =>
+        PrimaryHeld(UnityEngine.XR.XRNode.RightHand) || PrimaryHeld(UnityEngine.XR.XRNode.LeftHand);
+
+    static bool PrimaryHeld(UnityEngine.XR.XRNode node)
     {
-        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
+        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
         return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool b) && b;
     }
 }
