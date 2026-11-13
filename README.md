@@ -50,7 +50,7 @@ Notes: Exit is to exit the boat or the swimming when close to a surface
 - New XRI interaction layer **Poke**; new **Poke Interactor** on each hand (fingertip).
 
 ### 7. XR Origin
-- **Continuous turn** on the right stick (`Locomotion > Turn`, 75°/s).
+- **Continuous turn** on the left stick (`Locomotion > Turn`, 75°/s).
 - Climb provider disables Move and Jump while climbing.
 - CharacterController radius 0.1 → 0.2 m so it can interact with objects on the ground.
 - Poke interactors: handedness Left/Right, added (first) to each hand's Interaction Group.
@@ -63,7 +63,7 @@ Notes: Exit is to exit the boat or the swimming when close to a surface
 ### 9. Sun Controller
 - Sun Controller from real solar position (NOAA) depending on the physical location of the user and capable of animating the sun.
 - New scripts `Assets/Scripts/SunController.cs` and `Assets/Scripts/Editor/SunControllerEditor.cs` on the Directional Light.
-- City menu (Taipei, Taichung, Kaohsiung, Tokyo, Sapporo, London, Antarctica), north offset with Scene-view compass, time of day, .
+- City menu (Taipei, Taichung, Kaohsiung, Tokyo, Sapporo, London, Antarctica), north offset with Scene-view compass, time of day.
 - Synchronise Clock (computer clock, Taiwan time, converted to the city's time zone).
 - Play-mode animation: 1–5 minutes from 3 hours to one day of sun. 
 - Warm sunrise/sunset colours, darker sky and ambient at night, light fades below the horizon.
