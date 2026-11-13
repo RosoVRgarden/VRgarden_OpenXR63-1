@@ -16,6 +16,7 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | **Grip** | Grab · climb | Grab · climb |
 | **Trigger** | Use the object you're holding | Use the object you're holding |
 | **X button** (Vive: trackpad click) | Jump / Exit | - |
+| **Y button** (Vive: trackpad click) | Sun Animation | - |
 | **A button** (Vive: trackpad click) |  | Jump / Exit |
 | **Index fingertip** | Poke (lift button) | Poke (lift button) |
 | **In the Water** | Sweep the arms to swim | Sweep the arms to swim |
