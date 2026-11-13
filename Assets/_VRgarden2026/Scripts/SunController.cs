@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Places the Directional Light where the real sun would be, for a chosen city,
@@ -29,10 +30,11 @@ public class SunController : MonoBehaviour
         public Place(string name, float lat, float lon, float utc) { this.name = name; latitude = lat; longitude = lon; utcOffset = utc; }
     }
 
+    // Same order as the City menu: the menu's number picks the line here.
     static readonly Place[] k_Places =
     {
-        new Place("Taipei", 25.033f, 121.565f, 8f),
         new Place("Taichung", 24.148f, 120.674f, 8f),
+        new Place("Taipei", 25.033f, 121.565f, 8f),
         new Place("Kaohsiung", 22.627f, 120.301f, 8f),
         new Place("Tokyo", 35.676f, 139.650f, 9f),
         new Place("Sapporo", 43.062f, 141.354f, 9f),
@@ -60,6 +62,8 @@ public class SunController : MonoBehaviour
     public Period simulatedPeriod = Period.Hours24;
     [Tooltip("Start again at the beginning when the period ends.")]
     public bool loop = true;
+    [Tooltip("VR button that starts the sun animation in Play mode; press again to pause. Default: Y on the left Quest controller.")]
+    public InputActionProperty startButton = new InputActionProperty(new InputAction("Start Sun", InputActionType.Button, "<XRController>{LeftHand}/{SecondaryButton}"));
 
     [Header("Light")]
     [Tooltip("Fade the light out when the sun is below the horizon (otherwise it would light the scene from below).")]
@@ -109,6 +113,7 @@ public class SunController : MonoBehaviour
 
     void OnEnable()
     {
+        if (Application.isPlaying && startButton.reference == null) startButton.action?.Enable();
         m_Light = GetComponent<Light>();
         m_ElapsedHours = 0;
         if (Application.isPlaying) CaptureNight();
@@ -117,6 +122,7 @@ public class SunController : MonoBehaviour
 
     void OnDisable()
     {
+        if (Application.isPlaying && startButton.reference == null) startButton.action?.Disable();
         RestoreNight();
     }
 
@@ -157,6 +163,9 @@ public class SunController : MonoBehaviour
 
     void Update()
     {
+        var button = startButton.action;
+        if (Application.isPlaying && button != null && button.enabled && button.WasPressedThisFrame()) ToggleAnimation();
+
         if (Application.isPlaying && animate)
         {
             double span = SpanHours();
@@ -168,6 +177,13 @@ public class SunController : MonoBehaviour
             }
         }
         Apply();
+    }
+
+    /// <summary>Starts the sun animation, or pauses it if it is running. After a period that doesn't loop, it starts again from the beginning.</summary>
+    public void ToggleAnimation()
+    {
+        if (!animate && m_ElapsedHours >= SpanHours()) m_ElapsedHours = 0;
+        animate = !animate;
     }
 
 
