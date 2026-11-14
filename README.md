@@ -13,8 +13,8 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | | **Left hand (interaction)** | **Right hand (locomotion)** |
 |---|---|---|
 | **Joystick** (Vive: trackpad) | Continuous turn (75°/s) | Move (2.5 m/s) |
-| **Grip** | Grab · climb | Grab · climb |
 | **Trigger** | Use the object you're holding | Use the object you're holding |
+| **Grip** | Grab · climb | Grab · climb |
 | **X button** | Start / pause the sun animation | - |
 | **Y button** (Vive: trackpad click) | Jump · Exit | - |
 | **B button** (Vive: trackpad click) | - | Exit |
@@ -22,7 +22,7 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | **In the water** | Grips + sweep the arms: swim · grips held still: dive · trigger: go up | Same as left |
 | **In the boat** | Trigger: left oar forwards · grip: left oar backwards | Trigger: right oar forwards · grip: right oar backwards |
 
-Notes: Exit gets you out of the boat or out of the water, onto the nearest ground tagged `surface`. In the boat, both triggers go forwards, both grips go backwards, and one hand turns the boat like a single oar.
+Notes: On the Meta controller, trigger button is behind and the grip button is on the side. The trigger is also above the grip. Exit gets you out of the boat or out of the water, onto the nearest ground tagged `surface`. In the boat, both triggers go forwards, both grips go backwards.
 
 ## Change log
 
@@ -49,7 +49,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - `Direct Interaction > Crank` left of the cabinet at standing height (post, hub, arm, handle) with two cubes (blue/orange) behind it that slide apart when cranking clockwise and come back anticlockwise.
 
 ### 5. Presence pad works with the CharacterController
-- `PlayAnimation.cs` rewritten: the pad trigger reaches 2 m up (Trigger Height), uses a kinematic rigidbody, tracks the player more robustly. Inspector fields unchanged.
+- `PlayAnimation.cs`: the pad trigger reaches 2 mm up (Trigger Height), uses a kinematic rigidbody, tracks the player more robustly.
 
 ### 6. Lift
 - `lift.cs`: the lift carries the player by its movement instead of parenting the XR Origin (no more rig distortion / falling through the platform).
@@ -57,7 +57,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - XRI interaction layer **Poke**; **Poke Interactor** on each hand (fingertip).
 
 ### 7. XR Origin
-- **Move** on the right stick, **continuous turn** on the left stick (`Locomotion > Turn`, 75°/s).
+- **Move** on the right stick, **continuous turn** on the left stick.
 - Climb provider disables Move and Jump while climbing.
 - CharacterController radius 0.1 → 0.2 m so it can interact with objects on the ground.
 - Poke interactors: handedness Left/Right, added (first) to each hand's Interaction Group.
@@ -92,7 +92,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Exit (Y or B; Vive: trackpad): the boat returns to the nearest shore tagged **surface** and the player steps out.
 
 ### 13. Lighting Check
-- Object **`* Lighting Check *`** in the Hierarchy (`LightingCheck.cs`, `Editor/LightingCheckEditor.cs`, `Editor/LightingCheckReport.cs`).
+- Object **`* Lighting Check *`** in the Hierarchy (`LightingCheck.cs`).
 - Finds lighting and lightmapping problems based on Unity's [Lightmapping Troubleshooting Guide](https://discussions.unity.com/t/lightmapping-troubleshooting-guide/895352) and recommends fixes.
 - **VR safe** section: lighting settings checked against the wiki [Light Settings](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Light-Settings) page.
 - Scene lighting: lamps Baked with soft shadows, Light Probe Group, Baked GI, SSAO on `PC_Renderer`.
