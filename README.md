@@ -22,7 +22,7 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | **In the water** | Grips + sweep the arms: swim · grips held still: dive · trigger: go up | Same as left |
 | **In the boat** | Trigger: left oar forwards · grip: left oar backwards | Trigger: right oar forwards · grip: right oar backwards |
 
-Notes: On the Meta controller, trigger button is behind and the grip button is on the side. The trigger is also above the grip. Exit gets you out of the boat or out of the water, onto the nearest ground tagged `surface`. In the boat, both triggers go forwards, both grips go backwards.
+Notes: On the Meta controller, the **trigger** is under your index finger and the **grip** button is on the side, under your middle finger. Because the trigger sits above the grip, you can use the trigger to swim up and the grip to swim down. **Exit** takes you out of the boat or the water and places you on the nearest ground tagged surface. In the boat, both triggers go forwards, both grips go backwards.
 
 ## Change log
 
