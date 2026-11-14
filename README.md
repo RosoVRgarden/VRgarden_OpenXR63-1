@@ -15,9 +15,9 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | **Joystick** (Vive: trackpad) | Continuous turn (75°/s) | Move (2.5 m/s) |
 | **Grip** | Grab · climb | Grab · climb |
 | **Trigger** | Use the object you're holding | Use the object you're holding |
-| **X button** (Vive: trackpad click) | Jump / Exit | - |
-| **Y button** | Sun Animation | - |
-| **A button** (Vive: trackpad click) |  | Jump / Exit |
+| **X button** | Sun Animation | - |
+| **Y button** (Vive: trackpad click) | Jump / Exit | - |
+| **B button** (Vive: trackpad click) |  | Jump / Exit |
 | **Index fingertip** | Poke (lift button) | Poke (lift button) |
 | **In the Water** | Sweep the arms to swim | Sweep the arms to swim |
 
@@ -31,7 +31,7 @@ Notes: Exit is to exit the boat or the swimming when close to a surface
 - Only active inside the a space tagged **Water**.
   
 ### 2. Gravity and jump (Oculus: A button; Vive: trackpad click))
-- Added XRI **Jump Provider** (`Locomotion > Jump`) on the right controller A button, 1.25 m, hold-to-jump-higher, no double jump. Uses the XRI **Gravity Provider** (`Locomotion > Gravity`, ground check ignores triggers).
+- Added XRI **Jump Provider** (`Locomotion > Jump`) on the right controller B button, 1.25 m, hold-to-jump-higher, no double jump. Uses the XRI **Gravity Provider** (`Locomotion > Gravity`, ground check ignores triggers).
   
 ### 3. Automatic door (Door_Animation)
 - New script `Assets/Scripts/AutoDoor.cs` that triggers `Door_Animation > Door Trigger Zone`.
@@ -45,7 +45,7 @@ Notes: Exit is to exit the boat or the swimming when close to a surface
 - `Assets/Scripts/PlayAnimation.cs` rewritten: the pad trigger reaches 2 m up (Trigger Height), uses a kinematic rigidbody, tracks the player more robustly. Inspector fields unchanged.
 
 ### 6. Lift
-- `Assets/Scripts/lift.cs`: the lift now carries the player by its movement instead of parenting the XR Origin (no more rig distortion / falling through the platform).
+- `Assets/Scripts/lift.cs`: the lift now carries the player by its movement instead of parenting the R Origin (no more rig distortion / falling through the platform).
 - `lift > Sphere`: Grab Interactable and Rigidbody removed; now Simple Interactable + Poke Filter; lift starts on press (Select), colour feedback kept.
 - New XRI interaction layer **Poke**; new **Poke Interactor** on each hand (fingertip).
 
