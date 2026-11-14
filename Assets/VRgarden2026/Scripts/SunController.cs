@@ -64,7 +64,7 @@ public class SunController : MonoBehaviour
     public bool loop = true;
     [Tooltip("VR button that starts the sun animation in Play mode; press again to pause. Default: X on the left Quest controller.")]
     public InputActionProperty startButton = new InputActionProperty(new InputAction("Start Sun", InputActionType.Button, "<XRController>{LeftHand}/{PrimaryButton}"));
-    [Tooltip("While the sun is animating, show the simulated time at the bottom of the headset view (hidden when the animation is off).")]
+    [Tooltip("While the sun is animating, show the simulated time at the top right of the headset view (hidden when the animation is off).")]
     public bool showTimeInHeadset = true;
 
     [Header("Light")]
@@ -201,14 +201,14 @@ public class SunController : MonoBehaviour
         if (cam == null) return;
         var go = new GameObject("Sun Time (headset)");
         go.transform.SetParent(cam.transform, false);
-        go.transform.localPosition = new Vector3(0f, -0.28f, 0.9f);   // low in the view, about 17° below the eyes
+        go.transform.localPosition = new Vector3(0.3f, 0.2f, 0.9f);   // top right of the view, about 18° right and 12° up
         go.transform.localRotation = Quaternion.identity;
         m_TimeLabel = go.AddComponent<TextMesh>();
         m_TimeLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         go.GetComponent<MeshRenderer>().sharedMaterial = m_TimeLabel.font.material;
         m_TimeLabel.fontSize = 64;
         m_TimeLabel.characterSize = 0.006f;
-        m_TimeLabel.anchor = TextAnchor.MiddleCenter;
+        m_TimeLabel.anchor = TextAnchor.MiddleRight;
         m_TimeLabel.alignment = TextAlignment.Center;
         m_TimeLabel.color = new Color(1f, 1f, 1f, 0.85f);
     }

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// A simple rowing boat that floats on the water. It is moved by the BoatRowingProvider on the XR Origin:
@@ -27,13 +28,18 @@ public class RowingBoat : MonoBehaviour
     public Vector2 hullHalfSize = new Vector2(0.6f, 1.25f);
 
     [Header("Rowing")]
-    [Tooltip("Boat speed (m/s) gained per metre of power stroke with both hands. Only the power half of each full rowing cycle counts.")]
-    public float strokePower = 1.5f;
+    [Tooltip("Forward speed: boat speed (m/s) gained per metre of pulling stroke with both hands (trigger held).")]
+    [FormerlySerializedAs("strokePower"), Range(0.1f, 4f)] public float forwardPower = 1.5f;
+    [Tooltip("Backward speed: boat speed (m/s) gained per metre of pushing stroke with both hands (trigger released).")]
+    [Range(0.1f, 4f)] public float backwardPower = 1f;
     [Tooltip("How strongly a longer stroke with one hand turns the boat (degrees/s per m/s of difference).")]
     public float turnPower = 40f;
     [Tooltip("Shortest hand movement (m) that counts as a stroke. The hand must also come back this far before a stroke is recognised, so small wobbles don't row.")]
     public float minStrokeLength = 0.1f;
+    [Tooltip("Top speed forwards (m/s).")]
     public float maxSpeed = 2.5f;
+    [Tooltip("Top speed backwards (m/s).")]
+    public float maxBackwardSpeed = 1.2f;
     public float maxTurnSpeed = 60f;
     [Tooltip("Higher = the boat glides less after each stroke.")]
     public float drag = 0.6f;
@@ -61,10 +67,11 @@ public class RowingBoat : MonoBehaviour
         deltaPosition = Vector3.zero;
         deltaYaw = 0f;
 
-        float dvL = strokePower * leftStroke, dvR = strokePower * rightStroke;
+        float dvL = (leftStroke >= 0f ? forwardPower : backwardPower) * leftStroke;
+        float dvR = (rightStroke >= 0f ? forwardPower : backwardPower) * rightStroke;
         speed += 0.5f * (dvL + dvR);
         turnSpeed += turnPower * (dvL - dvR);
-        speed = Mathf.Clamp(speed * Mathf.Exp(-drag * dt), -maxSpeed, maxSpeed);
+        speed = Mathf.Clamp(speed * Mathf.Exp(-drag * dt), -maxBackwardSpeed, maxSpeed);
         turnSpeed = Mathf.Clamp(turnSpeed * Mathf.Exp(-turnDrag * dt), -maxTurnSpeed, maxTurnSpeed);
         if (Mathf.Abs(speed) < 0.001f && Mathf.Abs(turnSpeed) < 0.01f) return;
 

@@ -505,7 +505,7 @@ MonoBehaviour:
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 0}
-  m_ReverseInput:
+  m_ForwardInput:
     m_UseReference: 0
     m_Action:
       m_Name: Row Backwards
@@ -3592,10 +3592,12 @@ MonoBehaviour:
   waterTag: water
   water: {fileID: 0}
   hullHalfSize: {x: 0.5, y: 1}
-  strokePower: 1.5
+  forwardPower: 1.5
+  backwardPower: 1
   turnPower: 40
   minStrokeLength: 0.1
   maxSpeed: 2.5
+  maxBackwardSpeed: 1.2
   maxTurnSpeed: 60
   drag: 0.6
   turnDrag: 2
