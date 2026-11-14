@@ -49,7 +49,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - `Direct Interaction > Crank` left of the cabinet at standing height (post, hub, arm, handle) with two cubes (blue/orange) behind it that slide apart when cranking clockwise and come back anticlockwise.
 
 ### 5. Presence pad works with the CharacterController
-- `PlayAnimation.cs` rewritten: the pad trigger reaches 2 m up (Trigger Height), uses a kinematic rigidbody, tracks the player more robustly. Inspector fields unchanged.
+- `PlayAnimation.cs`: the pad trigger reaches 2 mm up (Trigger Height), uses a kinematic rigidbody, tracks the player more robustly.
 
 ### 6. Lift
 - `lift.cs`: the lift carries the player by its movement instead of parenting the XR Origin (no more rig distortion / falling through the platform).
@@ -57,7 +57,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - XRI interaction layer **Poke**; **Poke Interactor** on each hand (fingertip).
 
 ### 7. XR Origin
-- **Move** on the right stick, **continuous turn** on the left stick (`Locomotion > Turn`, 75°/s).
+- **Move** on the right stick, **continuous turn** on the left stick.
 - Climb provider disables Move and Jump while climbing.
 - CharacterController radius 0.1 → 0.2 m so it can interact with objects on the ground.
 - Poke interactors: handedness Left/Right, added (first) to each hand's Interaction Group.
@@ -92,7 +92,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Exit (Y or B; Vive: trackpad): the boat returns to the nearest shore tagged **surface** and the player steps out.
 
 ### 13. Lighting Check
-- Object **`* Lighting Check *`** in the Hierarchy (`LightingCheck.cs`, `Editor/LightingCheckEditor.cs`, `Editor/LightingCheckReport.cs`).
+- Object **`* Lighting Check *`** in the Hierarchy (`LightingCheck.cs`).
 - Finds lighting and lightmapping problems based on Unity's [Lightmapping Troubleshooting Guide](https://discussions.unity.com/t/lightmapping-troubleshooting-guide/895352) and recommends fixes.
 - **VR safe** section: lighting settings checked against the wiki [Light Settings](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Light-Settings) page.
 - Scene lighting: lamps Baked with soft shadows, Light Probe Group, Baked GI, SSAO on `PC_Renderer`.
