@@ -13,8 +13,8 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | | **Left hand (interaction)** | **Right hand (locomotion)** |
 |---|---|---|
 | **Joystick** (Vive: trackpad) | Continuous turn (75°/s) | Move (2.5 m/s) |
-| **Grip** | Grab · climb | Grab · climb |
 | **Trigger** | Use the object you're holding | Use the object you're holding |
+| **Grip** | Grab · climb | Grab · climb |
 | **X button** | Start / pause the sun animation | - |
 | **Y button** (Vive: trackpad click) | Jump · Exit | - |
 | **B button** (Vive: trackpad click) | - | Exit |
@@ -22,7 +22,7 @@ Thanks to Another Creative Technologist, C-Through and ValemVR for their tutoria
 | **In the water** | Grips + sweep the arms: swim · grips held still: dive · trigger: go up | Same as left |
 | **In the boat** | Trigger: left oar forwards · grip: left oar backwards | Trigger: right oar forwards · grip: right oar backwards |
 
-Notes: Exit gets you out of the boat or out of the water, onto the nearest ground tagged `surface`. In the boat, both triggers go forwards, both grips go backwards, and one hand turns the boat like a single oar.
+Notes: On the Meta controller, trigger button is behind and the grip button is on the side. The trigger is also above the grip. Exit gets you out of the boat or out of the water, onto the nearest ground tagged `surface`. In the boat, both triggers go forwards, both grips go backwards.
 
 ## Change log
 
