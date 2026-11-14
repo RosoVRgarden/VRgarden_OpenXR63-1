@@ -61,7 +61,7 @@ MonoBehaviour:
     linkText: Light Documentation
     url: https://docs.unity.com/en-us/engine/6000.3/manual/lighting-overview
   - heading: 
-    text: 'last updated: 13th November 2026'
+    text: 'last updated: 14th November 2026'
     linkText: 
     url: 
   loadedLayout: 1
