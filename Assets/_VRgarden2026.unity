@@ -472,7 +472,7 @@ MonoBehaviour:
       m_SingletonActionBindings:
       - m_Name: 
         m_Id: 246443f0-cad8-43d0-a2a0-24b5ec51b99f
-        m_Path: <XRController>{RightHand}/{PrimaryButton}
+        m_Path: <XRController>{RightHand}/{SecondaryButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
@@ -488,7 +488,7 @@ MonoBehaviour:
         m_Flags: 0
       - m_Name: 
         m_Id: 3836637c-b1a2-46bf-a463-3f67c8214f87
-        m_Path: <XRController>{LeftHand}/{PrimaryButton}
+        m_Path: <XRController>{LeftHand}/{SecondaryButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
@@ -501,6 +501,35 @@ MonoBehaviour:
         m_Processors: 
         m_Groups: 
         m_Action: Exit Boat
+        m_Flags: 0
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: 0}
+  m_ReverseInput:
+    m_UseReference: 0
+    m_Action:
+      m_Name: Row Backwards
+      m_Type: 1
+      m_ExpectedControlType: 
+      m_Id: 38f83119-c26f-4a06-8d34-c9a087022305
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings:
+      - m_Name: 
+        m_Id: b9969aa1-5fec-4d60-bf36-495de0d1ec27
+        m_Path: <XRController>{LeftHand}/{TriggerButton}
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Row Backwards
+        m_Flags: 0
+      - m_Name: 
+        m_Id: 6e336bc8-1179-4edc-99b1-6a7044588899
+        m_Path: <XRController>{RightHand}/{TriggerButton}
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Row Backwards
         m_Flags: 0
       m_Flags: 0
       m_Priority: 0
@@ -1904,7 +1933,7 @@ MonoBehaviour:
       m_SingletonActionBindings:
       - m_Name: 
         m_Id: 258b32ba-3a57-4b52-8137-0b7b7c34048a
-        m_Path: <XRController>{LeftHand}/{PrimaryButton}
+        m_Path: <XRController>{LeftHand}/{SecondaryButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
@@ -1930,7 +1959,7 @@ MonoBehaviour:
       m_SingletonActionBindings:
       - m_Name: 
         m_Id: 9404440b-faac-4f39-ab9e-0099ded0dec7
-        m_Path: <XRController>{LeftHand}/{PrimaryButton}
+        m_Path: <XRController>{LeftHand}/{SecondaryButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
@@ -2919,7 +2948,7 @@ MonoBehaviour:
       m_SingletonActionBindings:
       - m_Name: 
         m_Id: ed94a0be-a287-41aa-bec7-93a0515f1670
-        m_Path: <XRController>{LeftHand}/{SecondaryButton}
+        m_Path: <XRController>{LeftHand}/{PrimaryButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
@@ -2928,6 +2957,7 @@ MonoBehaviour:
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 0}
+  showTimeInHeadset: 1
   dimAtNight: 1
   daylightIntensity: 2.27
   warmColoursNearHorizon: 1
@@ -7194,7 +7224,8 @@ MonoBehaviour:
   m_WaterTag: water
   m_WaterVolume: {fileID: 0}
   m_StayBelowSurface: 1
-  m_SurfaceMargin: 0.25
+  m_HeadAboveWater: 0.15
+  m_SinkSpeed: 0.5
   m_SurfaceTag: surface
   m_ExitInput:
     m_UseReference: 0
@@ -7208,7 +7239,7 @@ MonoBehaviour:
       m_SingletonActionBindings:
       - m_Name: 
         m_Id: e84e0f6f-f2d5-438b-9225-afe54995985b
-        m_Path: <XRController>{RightHand}/{PrimaryButton}
+        m_Path: <XRController>{RightHand}/{SecondaryButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
@@ -7216,7 +7247,7 @@ MonoBehaviour:
         m_Flags: 0
       - m_Name: 
         m_Id: 54e321ad-cc14-419c-ae5d-17c79e616c5b
-        m_Path: <XRController>{LeftHand}/{PrimaryButton}
+        m_Path: <XRController>{LeftHand}/{SecondaryButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 

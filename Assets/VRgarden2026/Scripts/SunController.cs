@@ -62,8 +62,10 @@ public class SunController : MonoBehaviour
     public Period simulatedPeriod = Period.Hours24;
     [Tooltip("Start again at the beginning when the period ends.")]
     public bool loop = true;
-    [Tooltip("VR button that starts the sun animation in Play mode; press again to pause. Default: Y on the left Quest controller.")]
-    public InputActionProperty startButton = new InputActionProperty(new InputAction("Start Sun", InputActionType.Button, "<XRController>{LeftHand}/{SecondaryButton}"));
+    [Tooltip("VR button that starts the sun animation in Play mode; press again to pause. Default: X on the left Quest controller.")]
+    public InputActionProperty startButton = new InputActionProperty(new InputAction("Start Sun", InputActionType.Button, "<XRController>{LeftHand}/{PrimaryButton}"));
+    [Tooltip("While the sun is animating, show the simulated time at the bottom of the headset view (hidden when the animation is off).")]
+    public bool showTimeInHeadset = true;
 
     [Header("Light")]
     [Tooltip("Fade the light out when the sun is below the horizon (otherwise it would light the scene from below).")]
@@ -97,6 +99,7 @@ public class SunController : MonoBehaviour
 
     const int k_Year = 2026; // non-leap year, only used for calendar maths
     double m_ElapsedHours;
+    TextMesh m_TimeLabel;
     Light m_Light;
 
     // Night: values captured when Play starts, restored when this component is disabled.
@@ -123,6 +126,7 @@ public class SunController : MonoBehaviour
     void OnDisable()
     {
         if (Application.isPlaying && startButton.reference == null) startButton.action?.Disable();
+        if (m_TimeLabel != null) Destroy(m_TimeLabel.gameObject);
         RestoreNight();
     }
 
@@ -177,6 +181,36 @@ public class SunController : MonoBehaviour
             }
         }
         Apply();
+        UpdateTimeLabel();
+    }
+
+    /// <summary>Simulated time in the headset (just "14:30"), only while the sun is animating.</summary>
+    void UpdateTimeLabel()
+    {
+        if (!Application.isPlaying) return;
+        bool show = showTimeInHeadset && animate;
+        if (show && m_TimeLabel == null) CreateTimeLabel();
+        if (m_TimeLabel == null) return;
+        if (m_TimeLabel.gameObject.activeSelf != show) m_TimeLabel.gameObject.SetActive(show);
+        if (show) m_TimeLabel.text = currentDateTime.ToString("HH:mm");
+    }
+
+    void CreateTimeLabel()
+    {
+        var cam = Camera.main;
+        if (cam == null) return;
+        var go = new GameObject("Sun Time (headset)");
+        go.transform.SetParent(cam.transform, false);
+        go.transform.localPosition = new Vector3(0f, -0.28f, 0.9f);   // low in the view, about 17° below the eyes
+        go.transform.localRotation = Quaternion.identity;
+        m_TimeLabel = go.AddComponent<TextMesh>();
+        m_TimeLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        go.GetComponent<MeshRenderer>().sharedMaterial = m_TimeLabel.font.material;
+        m_TimeLabel.fontSize = 64;
+        m_TimeLabel.characterSize = 0.006f;
+        m_TimeLabel.anchor = TextAnchor.MiddleCenter;
+        m_TimeLabel.alignment = TextAlignment.Center;
+        m_TimeLabel.color = new Color(1f, 1f, 1f, 0.85f);
     }
 
     /// <summary>Starts the sun animation, or pauses it if it is running. After a period that doesn't loop, it starts again from the beginning.</summary>

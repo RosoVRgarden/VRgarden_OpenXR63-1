@@ -25,15 +25,17 @@ public class SwimLocomotionProvider : LocomotionProvider
     [SerializeField] string m_WaterTag = "water";
     [Tooltip("Optional extra water volume that isn't tagged.")]
     [SerializeField] Collider m_WaterVolume;
-    [Tooltip("Keep the body below the water surface so only the head floats above it.")]
+    [Tooltip("Keep the body in the water so only the head floats above it.")]
     [SerializeField] bool m_StayBelowSurface = true;
-    [Tooltip("How far the middle of the body stays below the surface (m). Higher = the head is lower in the water.")]
-    [SerializeField] float m_SurfaceMargin = 0.25f;
+    [Tooltip("Height of the eyes above the water surface while floating (m). Lower = deeper in the water; 0 = eyes at the surface. Can be changed during Play.")]
+    [SerializeField, Range(-0.3f, 0.4f)] float m_HeadAboveWater = 0.15f;
+    [Tooltip("How fast you sink down to that height if you are higher (m/s).")]
+    [SerializeField] float m_SinkSpeed = 0.5f;
 
     [Header("Getting out")]
     [Tooltip("Objects you can climb out onto (the floor, a jetty, the shore). Same tag as for the boat.")]
     [SerializeField] string m_SurfaceTag = "surface";
-    [Tooltip("Button to get out of the water: A or X on Quest, trackpad click on Vive (either hand).")]
+    [Tooltip("Button to get out of the water: B or Y on Quest, trackpad click on Vive (either hand).")]
     [SerializeField] InputActionProperty m_ExitInput = new InputActionProperty(new InputAction("Exit Water", InputActionType.Button));
     [Tooltip("Speed of the automatic swim to the shore (m/s).")]
     [SerializeField] float m_ExitSpeed = 1f;
@@ -112,8 +114,8 @@ public class SwimLocomotionProvider : LocomotionProvider
     {
         var a = m_ExitInput.action;
         if (m_ExitInput.reference != null || a == null || a.bindings.Count > 0) return;
-        a.AddBinding("<XRController>{RightHand}/{PrimaryButton}");      // A
-        a.AddBinding("<XRController>{LeftHand}/{PrimaryButton}");       // X
+        a.AddBinding("<XRController>{RightHand}/{SecondaryButton}");      // B
+        a.AddBinding("<XRController>{LeftHand}/{SecondaryButton}");       // Y
         a.AddBinding("<ViveController>{RightHand}/trackpadClicked");
         a.AddBinding("<ViveController>{LeftHand}/trackpadClicked");
     }
@@ -228,10 +230,11 @@ public class SwimLocomotionProvider : LocomotionProvider
 
         if (m_StayBelowSurface && m_CurrentWater != null)
         {
-            float maxY = m_CurrentWater.bounds.max.y - m_SurfaceMargin - BodyPoint().y;
+            // The eyes float at Head Above Water: never higher; if higher (e.g. the setting was lowered), sink gently.
+            float maxY = m_CurrentWater.bounds.max.y + m_HeadAboveWater - HeadY();
             if (motion.y > maxY)
             {
-                motion.y = Mathf.Max(0f, maxY);
+                motion.y = maxY >= 0f ? maxY : Mathf.Max(maxY, -m_SinkSpeed * dt);
                 if (m_Velocity.y > 0f) m_Velocity.y = 0f;
             }
         }
@@ -276,6 +279,8 @@ public class SwimLocomotionProvider : LocomotionProvider
         }
         return value >= m_GripThreshold;
     }
+
+    float HeadY() => m_XROrigin.Camera != null ? m_XROrigin.Camera.transform.position.y : BodyPoint().y + 0.6f;
 
     Vector3 BodyPoint()
     {
@@ -507,6 +512,6 @@ public class SwimLocomotionProvider : LocomotionProvider
     static bool PrimaryHeld(UnityEngine.XR.XRNode node)
     {
         var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
-        return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool b) && b;
+        return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.secondaryButton, out bool b) && b;
     }
 }

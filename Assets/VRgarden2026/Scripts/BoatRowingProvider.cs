@@ -33,8 +33,10 @@ public class BoatRowingProvider : LocomotionProvider
     [Tooltip("Grip value (float) of the right controller. Uses the XR device grip if empty.")]
     [SerializeField] InputActionProperty m_RightGripInput;
     [SerializeField, Range(0.05f, 1f)] float m_GripThreshold = 0.5f;
-    [Tooltip("Button to step out of the boat: A or X on Quest, trackpad click on Vive (either hand).")]
+    [Tooltip("Button to step out of the boat: B or Y on Quest, trackpad click on Vive (either hand).")]
     [SerializeField] InputActionProperty m_ExitInput = new InputActionProperty(new InputAction("Exit Boat", InputActionType.Button));
+    [Tooltip("Hold to row backwards: while held, pushing the hands away is the power stroke. Either trigger, Quest and Vive.")]
+    [SerializeField] InputActionProperty m_ReverseInput = new InputActionProperty(new InputAction("Row Backwards", InputActionType.Button));
 
     [Header("Seated")]
     [Tooltip("Eye height above the seat while rowing (seated view).")]
@@ -78,14 +80,26 @@ public class BoatRowingProvider : LocomotionProvider
     float m_BoardTime;
     bool m_PrevExitDevice;
 
-    void Reset() => AddDefaultExitBindings();
+    void Reset()
+    {
+        AddDefaultExitBindings();
+        AddDefaultReverseBindings();
+    }
+
+    void AddDefaultReverseBindings()
+    {
+        var r = m_ReverseInput.action;
+        if (m_ReverseInput.reference != null || r == null || r.bindings.Count > 0) return;
+        r.AddBinding("<XRController>{LeftHand}/{TriggerButton}");
+        r.AddBinding("<XRController>{RightHand}/{TriggerButton}");
+    }
 
     void AddDefaultExitBindings()
     {
         var a = m_ExitInput.action;
         if (m_ExitInput.reference != null || a == null || a.bindings.Count > 0) return;
-        a.AddBinding("<XRController>{RightHand}/{PrimaryButton}");      // A
-        a.AddBinding("<XRController>{LeftHand}/{PrimaryButton}");       // X
+        a.AddBinding("<XRController>{RightHand}/{SecondaryButton}");      // B
+        a.AddBinding("<XRController>{LeftHand}/{SecondaryButton}");       // Y
         a.AddBinding("<ViveController>{RightHand}/trackpadClicked");
         a.AddBinding("<ViveController>{LeftHand}/trackpadClicked");
     }
@@ -102,6 +116,7 @@ public class BoatRowingProvider : LocomotionProvider
             if (m_RightHand == null) m_RightHand = m_Origin.transform.Find("Camera Offset/Right Hand");
         }
         AddDefaultExitBindings();
+        AddDefaultReverseBindings();
     }
 
     protected virtual void OnEnable()
@@ -109,6 +124,7 @@ public class BoatRowingProvider : LocomotionProvider
         if (m_LeftGripInput.reference == null) m_LeftGripInput.action?.Enable();
         if (m_RightGripInput.reference == null) m_RightGripInput.action?.Enable();
         if (m_ExitInput.reference == null) m_ExitInput.action?.Enable();
+        if (m_ReverseInput.reference == null) m_ReverseInput.action?.Enable();
     }
 
     protected virtual void OnDisable()
@@ -118,6 +134,7 @@ public class BoatRowingProvider : LocomotionProvider
         if (m_LeftGripInput.reference == null) m_LeftGripInput.action?.Disable();
         if (m_RightGripInput.reference == null) m_RightGripInput.action?.Disable();
         if (m_ExitInput.reference == null) m_ExitInput.action?.Disable();
+        if (m_ReverseInput.reference == null) m_ReverseInput.action?.Disable();
     }
 
     void Update()
@@ -191,8 +208,9 @@ public class BoatRowingProvider : LocomotionProvider
             m_HasPrev = true;
         }
         float reversal = m_Boat.minStrokeLength;
-        m_LeftStroke.Update(left.z, IsGripping(m_LeftGripInput, true), dt, reversal);
-        m_RightStroke.Update(right.z, IsGripping(m_RightGripInput, false), dt, reversal);
+        bool backwards = ReverseHeld();
+        m_LeftStroke.Update(left.z, IsGripping(m_LeftGripInput, true), backwards, dt, reversal);
+        m_RightStroke.Update(right.z, IsGripping(m_RightGripInput, false), backwards, dt, reversal);
 
         // Each recognised power stroke is applied smoothly over a short time, not in one jump.
         float strokeL = m_LeftStroke.Drain(dt, k_StrokeSmoothing);
@@ -212,42 +230,36 @@ public class BoatRowingProvider : LocomotionProvider
     readonly HandStroke m_RightStroke = new HandStroke();
 
     /// <summary>
-    /// Recognises one hand's full rowing cycle before moving the boat.
-    /// The hand's movement along the boat is cut into phases: towards the stern (pulling) and towards the bow (pushing).
-    /// Two phases in a row make a cycle: one is the power stroke, the other the recovery.
-    /// The power stroke is the half done with the grip held; if both (or neither) are, it is the faster half
-    /// (pulling wins unless pushing is clearly faster). Only the power stroke moves the boat, so a cycle never
-    /// moves it both ways. The very first stroke waits until its recovery has shown which half was the power.
+    /// Recognises one hand's rowing strokes. The hand's movement along the boat is cut into phases:
+    /// towards the stern (pulling) and towards the bow (pushing). Normally the pull is the power stroke
+    /// and moves the boat forwards; while the trigger is held, the push is the power stroke and moves it backwards.
+    /// The power stroke only counts with the grip held, and the phase right after a power stroke is always
+    /// its recovery, so the boat never moves both ways in one cycle.
     /// </summary>
     class HandStroke
     {
-        const float k_MaxPhaseTime = 4f;      // slower phases are not part of a rowing cycle
-        const float k_PushMustBeFaster = 1.25f;
+        const float k_MaxPhaseTime = 4f;      // slower movements are not rowing
 
-        float m_Time, m_Grip;
+        float m_Time, m_Grip, m_Back;
         int m_Dir;                             // -1 towards the stern, +1 towards the bow, 0 not started
         float m_Start, m_Extreme;
-        float m_StartTime, m_ExtremeTime, m_GripAtStart, m_GripAtExtreme;
-        bool m_Init;
-
-        // previous finished phase
-        bool m_HasPrev, m_PrevApplied, m_PrevWasRecovery, m_PrevGrip;
-        int m_PrevDir;
-        float m_PrevDist, m_PrevSpeed, m_PrevDuration;
+        float m_StartTime, m_ExtremeTime, m_GripAtStart, m_GripAtExtreme, m_BackAtStart, m_BackAtExtreme;
+        bool m_Init, m_PrevApplied;
 
         float m_Pending;                       // metres of power stroke still to give to the boat (+ = forwards)
 
         public void Reset()
         {
             m_Init = false;
-            m_HasPrev = false;
+            m_PrevApplied = false;
             m_Pending = 0f;
         }
 
-        public void Update(float z, bool gripping, float dt, float reversal)
+        public void Update(float z, bool gripping, bool backwards, float dt, float reversal)
         {
             m_Time += dt;
             if (gripping) m_Grip += dt;
+            if (backwards) m_Back += dt;
             if (!m_Init)
             {
                 m_Init = true;
@@ -262,30 +274,20 @@ public class BoatRowingProvider : LocomotionProvider
                 if (Mathf.Abs(z - m_Start) >= reversal) m_Dir = z > m_Start ? 1 : -1;
                 else if (m_Time - m_StartTime > k_MaxPhaseTime) MarkStart(z);
                 if (m_Dir == 0) return;
-                m_Extreme = z;
-                m_ExtremeTime = m_Time;
-                m_GripAtExtreme = m_Grip;
+                MarkExtreme(z);
                 return;
             }
 
-            if ((z - m_Extreme) * m_Dir >= 0f)
+            if ((z - m_Extreme) * m_Dir >= 0f) MarkExtreme(z);           // still going the same way
+            else if ((m_Extreme - z) * m_Dir >= reversal)                  // clearly turned back: the phase ended at the extreme
             {
-                // Still going the same way.
-                m_Extreme = z;
-                m_ExtremeTime = m_Time;
-                m_GripAtExtreme = m_Grip;
-            }
-            else if ((m_Extreme - z) * m_Dir >= reversal)
-            {
-                // The hand has clearly turned back: the phase ended at the extreme.
-                EndPhase();
+                EndPhase(backwards);
                 m_Dir = -m_Dir;
                 m_Start = m_Extreme;
                 m_StartTime = m_ExtremeTime;
                 m_GripAtStart = m_GripAtExtreme;
-                m_Extreme = z;
-                m_ExtremeTime = m_Time;
-                m_GripAtExtreme = m_Grip;
+                m_BackAtStart = m_BackAtExtreme;
+                MarkExtreme(z);
             }
         }
 
@@ -294,60 +296,33 @@ public class BoatRowingProvider : LocomotionProvider
             m_Start = m_Extreme = z;
             m_StartTime = m_ExtremeTime = m_Time;
             m_GripAtStart = m_GripAtExtreme = m_Grip;
+            m_BackAtStart = m_BackAtExtreme = m_Back;
         }
 
-        void EndPhase()
+        void MarkExtreme(float z)
+        {
+            m_Extreme = z;
+            m_ExtremeTime = m_Time;
+            m_GripAtExtreme = m_Grip;
+            m_BackAtExtreme = m_Back;
+        }
+
+        void EndPhase(bool backwardsNow)
         {
             float dist = Mathf.Abs(m_Extreme - m_Start);
             float duration = Mathf.Max(0.05f, m_ExtremeTime - m_StartTime);
-            float speed = dist / duration;
             bool grip = (m_GripAtExtreme - m_GripAtStart) > 0.5f * duration;
-            bool applied = false, recovery = false;
+            bool backwards = backwardsNow || (m_BackAtExtreme - m_BackAtStart) > 0.5f * duration;
+            int power = backwards ? 1 : -1;     // pushing is the power stroke while the trigger is held
 
-            bool paired = m_HasPrev && m_PrevDir == -m_Dir && duration <= k_MaxPhaseTime && m_PrevDuration <= k_MaxPhaseTime;
-            if (paired)
+            bool applied = false;
+            if (m_Dir == power && grip && !m_PrevApplied && duration <= k_MaxPhaseTime)
             {
-                if (m_PrevApplied)
-                {
-                    // The previous phase was the power stroke: this one is its recovery.
-                    recovery = true;
-                }
-                else
-                {
-                    int power = PowerDirection(m_Dir, grip, speed, m_PrevGrip, m_PrevSpeed);
-                    if (power == m_Dir)
-                    {
-                        if (grip) { Apply(m_Dir, dist); applied = true; }
-                    }
-                    else if (!m_PrevWasRecovery && m_PrevGrip)
-                    {
-                        // First cycle: the previous phase was the power stroke, apply it now.
-                        Apply(m_PrevDir, m_PrevDist);
-                        recovery = true;
-                    }
-                }
+                m_Pending += -m_Dir * dist;      // pull -> forwards, push -> backwards
+                applied = true;
             }
-
-            m_HasPrev = true;
-            m_PrevDir = m_Dir;
-            m_PrevDist = dist;
-            m_PrevSpeed = speed;
-            m_PrevDuration = duration;
-            m_PrevGrip = grip;
-            m_PrevApplied = applied;
-            m_PrevWasRecovery = recovery;
+            m_PrevApplied = applied;             // the next phase is this one's recovery
         }
-
-        static int PowerDirection(int dirA, bool gripA, float speedA, bool gripB, float speedB)
-        {
-            bool pullGrip = dirA < 0 ? gripA : gripB, pushGrip = dirA < 0 ? gripB : gripA;
-            float pullSpeed = dirA < 0 ? speedA : speedB, pushSpeed = dirA < 0 ? speedB : speedA;
-            if (pullGrip != pushGrip) return pullGrip ? -1 : 1;
-            return pushSpeed > k_PushMustBeFaster * pullSpeed ? 1 : -1;
-        }
-
-        // Pulling (towards the stern) moves the boat forwards, pushing moves it backwards.
-        void Apply(int dir, float dist) { m_Pending += -dir * dist; }
 
         public float Drain(float dt, float smoothing)
         {
@@ -583,6 +558,19 @@ public class BoatRowingProvider : LocomotionProvider
         return pressed;
     }
 
+    bool ReverseHeld()
+    {
+        var a = m_ReverseInput.action;
+        if (a != null && a.enabled && a.bindings.Count > 0) return a.IsPressed();
+        return TriggerHeld(UnityEngine.XR.XRNode.LeftHand) || TriggerHeld(UnityEngine.XR.XRNode.RightHand);
+    }
+
+    static bool TriggerHeld(UnityEngine.XR.XRNode node)
+    {
+        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+        return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.triggerButton, out bool b) && b;
+    }
+
     bool ExitHeld()
     {
         var a = m_ExitInput.action;
@@ -596,7 +584,7 @@ public class BoatRowingProvider : LocomotionProvider
     static bool PrimaryHeld(UnityEngine.XR.XRNode node)
     {
         var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
-        return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool b) && b;
+        return device.isValid && device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.secondaryButton, out bool b) && b;
     }
 
     // ---------------------------------------------------------------- helpers

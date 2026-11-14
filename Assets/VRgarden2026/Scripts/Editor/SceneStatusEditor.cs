@@ -617,7 +617,7 @@ public class SceneStatusEditor : Editor
     static string Short(LocomotionProvider p)
     {
         var so = new SerializedObject(p);
-        if (IsType(p, "SwimLocomotionProvider")) return "Both grips; in Water; A/X = get out";
+        if (IsType(p, "SwimLocomotionProvider")) return "Both grips; in Water; B/Y = get out";
         if (IsType(p, "ContinuousMoveProvider"))
             return $"{Joystick(Sticks(so, "m_LeftHandMoveInput", "m_RightHandMoveInput"))}; {Float(so, "m_MoveSpeed"):0.#} m/s";
         if (IsType(p, "ContinuousTurnProvider"))
