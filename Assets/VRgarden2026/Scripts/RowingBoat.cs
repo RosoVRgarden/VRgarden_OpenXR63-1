@@ -12,11 +12,11 @@ using UnityEngine.Serialization;
 public class RowingBoat : MonoBehaviour
 {
     [Header("Parts")]
-    [Tooltip("Where the rower sits. Its forward (blue arrow) is the direction the boat moves when you pull.")]
+    [Tooltip("Where the rower sits. Its forward (blue arrow) is the direction the boat moves forwards.")]
     public Transform seat;
     [Tooltip("Trigger collider: walking into it puts the player in the boat.")]
     public Collider boardingZone;
-    [Tooltip("Oar pivots at the oarlocks. Their local +Z points at the handle; they follow the hands while rowing.")]
+    [Tooltip("Oar pivots at the oarlocks. Their local +Z points at the handle; they follow the hands in the boat.")]
     public Transform leftOar, rightOar;
 
     [Header("Water")]
@@ -27,26 +27,23 @@ public class RowingBoat : MonoBehaviour
     [Tooltip("Half width (x) and half length (y) of the hull, used to keep the boat on the water.")]
     public Vector2 hullHalfSize = new Vector2(0.6f, 1.25f);
 
-    [Header("Rowing")]
-    [Tooltip("Forward speed: boat speed (m/s) gained per metre of pulling stroke with both hands (trigger held).")]
-    [FormerlySerializedAs("strokePower"), Range(0.1f, 4f)] public float forwardPower = 1.5f;
-    [Tooltip("Backward speed: boat speed (m/s) gained per metre of pushing stroke with both hands (trigger released).")]
-    [Range(0.1f, 4f)] public float backwardPower = 1f;
-    [Tooltip("How strongly a longer stroke with one hand turns the boat (degrees/s per m/s of difference).")]
-    public float turnPower = 40f;
-    [Tooltip("Shortest hand movement (m) that counts as a stroke. The hand must also come back this far before a stroke is recognised, so small wobbles don't row.")]
-    public float minStrokeLength = 0.1f;
-    [Tooltip("Top speed forwards (m/s).")]
-    public float maxSpeed = 2.5f;
-    [Tooltip("Top speed backwards (m/s).")]
-    public float maxBackwardSpeed = 1.2f;
-    public float maxTurnSpeed = 60f;
-    [Tooltip("Higher = the boat glides less after each stroke.")]
+    [Header("Driving")]
+    [Tooltip("Speed forwards with both triggers held (m/s).")]
+    [Range(0.1f, 3f)] public float forwardSpeed = 1.2f;
+    [Tooltip("Speed backwards with both grips held (m/s).")]
+    [Range(0.1f, 3f)] public float backwardSpeed = 0.7f;
+    [Tooltip("Turning speed with one hand (degrees/s).")]
+    [Range(5f, 90f)] public float turnSpeed = 30f;
+    [Tooltip("How quickly the boat reaches its speed (m/s²): lower = smoother start.")]
+    public float acceleration = 0.8f;
+    [Tooltip("How quickly the boat reaches its turning speed (degrees/s²).")]
+    public float turnAcceleration = 60f;
+    [Tooltip("Higher = the boat glides less after the buttons are released.")]
     public float drag = 0.6f;
     public float turnDrag = 2f;
 
-    public float speed { get; private set; }
-    public float turnSpeed { get; private set; }
+    public float currentSpeed { get; private set; }
+    public float currentTurn { get; private set; }
 
     Quaternion m_LeftRest, m_RightRest;
     readonly System.Collections.Generic.List<Collider> m_Waters = new System.Collections.Generic.List<Collider>();
@@ -59,37 +56,46 @@ public class RowingBoat : MonoBehaviour
     }
 
     /// <summary>
-    /// Rows the boat. Strokes are the metres of power stroke given this frame by each hand (+ = forwards, - = backwards).
-    /// Pulling harder with the left hand turns the boat right, like a real oar. Returns how the boat moved.
+    /// Drives the boat. Each side is +1 (trigger: that oar rows forwards), -1 (grip: backwards) or 0.
+    /// Both sides forwards = straight ahead; one side only = forwards/backwards while turning, like a single oar
+    /// (left oar forwards turns the boat right). Returns how the boat moved.
     /// </summary>
-    public void Row(float leftStroke, float rightStroke, float dt, out Vector3 deltaPosition, out float deltaYaw)
+    public void Drive(float left, float right, float dt, out Vector3 deltaPosition, out float deltaYaw)
     {
         deltaPosition = Vector3.zero;
         deltaYaw = 0f;
 
-        float dvL = (leftStroke >= 0f ? forwardPower : backwardPower) * leftStroke;
-        float dvR = (rightStroke >= 0f ? forwardPower : backwardPower) * rightStroke;
-        speed += 0.5f * (dvL + dvR);
-        turnSpeed += turnPower * (dvL - dvR);
-        speed = Mathf.Clamp(speed * Mathf.Exp(-drag * dt), -maxBackwardSpeed, maxSpeed);
-        turnSpeed = Mathf.Clamp(turnSpeed * Mathf.Exp(-turnDrag * dt), -maxTurnSpeed, maxTurnSpeed);
-        if (Mathf.Abs(speed) < 0.001f && Mathf.Abs(turnSpeed) < 0.01f) return;
+        bool input = left != 0f || right != 0f;
+        float along = 0.5f * (left + right);
+        float targetSpeed = along >= 0f ? along * forwardSpeed : along * backwardSpeed;
+        float targetTurn = Mathf.Clamp(left - right, -1f, 1f) * turnSpeed;
+        if (input)
+        {
+            currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, acceleration * dt);
+            currentTurn = Mathf.MoveTowards(currentTurn, targetTurn, turnAcceleration * dt);
+        }
+        else
+        {
+            currentSpeed *= Mathf.Exp(-drag * dt);      // glide
+            currentTurn *= Mathf.Exp(-turnDrag * dt);
+        }
+        if (Mathf.Abs(currentSpeed) < 0.001f && Mathf.Abs(currentTurn) < 0.01f) return;
 
-        float yaw = turnSpeed * dt;
+        float yaw = currentTurn * dt;
         Quaternion newRot = Quaternion.Euler(0f, yaw, 0f) * transform.rotation;
-        Vector3 newPos = transform.position + newRot * Vector3.forward * (speed * dt);
+        Vector3 newPos = transform.position + newRot * Vector3.forward * (currentSpeed * dt);
 
         if (!CanBeAt(newPos, newRot))
         {
             if (CanBeAt(transform.position, newRot))
             {
                 newPos = transform.position;   // can still turn on the spot
-                speed *= -0.2f;                // small bounce off the shore
+                currentSpeed *= -0.2f;         // small bounce off the shore
             }
             else
             {
-                speed *= -0.2f;
-                turnSpeed = 0f;
+                currentSpeed *= -0.2f;
+                currentTurn = 0f;
                 return;
             }
         }
@@ -186,8 +192,8 @@ public class RowingBoat : MonoBehaviour
 
     public void Stop()
     {
-        speed = 0f;
-        turnSpeed = 0f;
+        currentSpeed = 0f;
+        currentTurn = 0f;
     }
 
     void OnDrawGizmosSelected()

@@ -505,31 +505,44 @@ MonoBehaviour:
       m_Flags: 0
       m_Priority: 0
     m_Reference: {fileID: 0}
-  m_ForwardInput:
+  m_LeftTriggerInput:
     m_UseReference: 0
     m_Action:
-      m_Name: Row Backwards
+      m_Name: Left Oar Forwards
       m_Type: 1
       m_ExpectedControlType: 
-      m_Id: 38f83119-c26f-4a06-8d34-c9a087022305
+      m_Id: f8301827-8984-44c5-9cc4-9632f93ac5cf
       m_Processors: 
       m_Interactions: 
       m_SingletonActionBindings:
       - m_Name: 
-        m_Id: b9969aa1-5fec-4d60-bf36-495de0d1ec27
+        m_Id: 27d60299-3939-418e-832e-1c0fb1db6835
         m_Path: <XRController>{LeftHand}/{TriggerButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
-        m_Action: Row Backwards
+        m_Action: Left Oar Forwards
         m_Flags: 0
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: 0}
+  m_RightTriggerInput:
+    m_UseReference: 0
+    m_Action:
+      m_Name: Right Oar Forwards
+      m_Type: 1
+      m_ExpectedControlType: 
+      m_Id: a5cc3602-f4d3-4ecb-a182-a57c2e6643df
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings:
       - m_Name: 
-        m_Id: 6e336bc8-1179-4edc-99b1-6a7044588899
+        m_Id: 1ab227bb-e330-49cb-bd10-15568c718d02
         m_Path: <XRController>{RightHand}/{TriggerButton}
         m_Interactions: 
         m_Processors: 
         m_Groups: 
-        m_Action: Row Backwards
+        m_Action: Right Oar Forwards
         m_Flags: 0
       m_Flags: 0
       m_Priority: 0
@@ -3592,13 +3605,11 @@ MonoBehaviour:
   waterTag: water
   water: {fileID: 0}
   hullHalfSize: {x: 0.5, y: 1}
-  forwardPower: 1.5
-  backwardPower: 1
-  turnPower: 40
-  minStrokeLength: 0.1
-  maxSpeed: 2.5
-  maxBackwardSpeed: 1.2
-  maxTurnSpeed: 60
+  forwardSpeed: 1.2
+  backwardSpeed: 0.7
+  turnSpeed: 30
+  acceleration: 0.8
+  turnAcceleration: 60
   drag: 0.6
   turnDrag: 2
 --- !u!4 &1223355628
@@ -7315,6 +7326,40 @@ MonoBehaviour:
   m_WaterDrag: 1.2
   m_Buoyancy: 1.5
   m_AllowVerticalSwimming: 1
+  m_AllowDiving: 1
+  m_DiveSpeed: 0.6
+  m_RiseSpeed: 0.8
+  m_DiveDelay: 0.3
+  m_FloatZone: 0.5
+  m_UpInput:
+    m_UseReference: 0
+    m_Action:
+      m_Name: Swim Up
+      m_Type: 1
+      m_ExpectedControlType: 
+      m_Id: a0107c31-0f18-428f-b7cf-974e46b62d86
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings:
+      - m_Name: 
+        m_Id: 438a97ec-35ef-4939-a0ad-45115ec0dce7
+        m_Path: <XRController>{LeftHand}/{TriggerButton}
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Swim Up
+        m_Flags: 0
+      - m_Name: 
+        m_Id: 12a58a4b-7f5c-401e-b564-a06d8098e60f
+        m_Path: <XRController>{RightHand}/{TriggerButton}
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Swim Up
+        m_Flags: 0
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: 0}
   m_MoveProvider: {fileID: 63630270}
   m_GravityProvider: {fileID: 0}
   m_JumpProvider: {fileID: 0}
