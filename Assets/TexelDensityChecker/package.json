@@ -1,0 +1,10 @@
+{
+  "name": "com.texeldensity.checker",
+  "version": "2026.1.1",
+  "displayName": "Texel Density Checker",
+  "description": "Unity port of the Blender add-on Texel Density Checker: calculate and set texel density, copy it between objects, select faces by density or UV space, and visualise TD / UV islands / UV space / distortion.",
+  "unity": "2021.3",
+  "license": "GPL-3.0-or-later",
+  "author": { "name": "Port of Ivan 'mrven' Vostrikov's Blender add-on" },
+  "keywords": [ "texel density", "uv", "checker", "editor" ]
+}
