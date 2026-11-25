@@ -110,4 +110,16 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Scene triangles, heaviest objects and objects without LOD; **Measure** plays the scene and reads draw calls, SetPass, shadow casters and texture memory.
 - Level of detail of the selected model, with a checklist for smooth LOD transitions.
 
-Version OpenXR 6.3_1 · last update 14 November 2026
+### 17. Texel Density Checker
+A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. 
+
+Select a mesh, pick your texture size and click a button:
+
+- **Calculate** texel density and UV space for objects or selected faces, with square, non-square or custom texture sizes
+- **Set** a target density by rescaling UV islands, using presets or Half / Double
+- **Copy** the density of the active object to the other selected objects
+- **Select** faces or UV islands by texel density or UV space
+- **Visualise** texel density, UV islands, UV space and distortion with a checker material and colour overlays in the Scene view
+
+Works with all render pipelines. Open it from **Tools ▸ Texel Density Checker**.
+Released under GPL-3.0-or-later, like the original add-on.
