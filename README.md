@@ -29,38 +29,37 @@ Notes: On the Meta controller, the **trigger** is under your index finger and th
 All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Editor`).
 
 ### 1. Swimming locomotion (breaststroke and diving)
-- `SwimLocomotionProvider.cs` (XRI 3 locomotion provider) on `XR Origin > Locomotion > Swim`.
+- `SwimLocomotionProvider.cs` (locomotion provider) on `XR Origin > Locomotion > Swim`.
 - Hold both grips and sweep the controllers to swim; release grips to bring the hands forward without moving back. Water drag, max speed, buoyancy and vertical swimming are adjustable.
-- Only active inside a trigger collider tagged **water**. Gravity and jumping are suspended in the water.
-- **Head Above Water**: the eyes float 15 cm above the surface (slider, can be changed during Play).
-- **Diving**: hold the grips without moving the hands to go down, hold a trigger to go up (never above the floating height). Diving stops at the bottom of the water volume.
+- Active inside a trigger collider tagged **water**. Gravity and jumping are suspended in the water.
+- **Head Above Water**: the eyes float 15 cm above the surface (can be changed).
+- **Diving**: hold the grips without moving the hands to go down, hold a trigger to go up.
 - **Exit**: Y or B (Vive: trackpad) swims to the nearest ground tagged `surface` and steps out.
 
 ### 2. Gravity and jump (Oculus: Y button; Vive: left trackpad click)
-- XRI **Jump Provider** (`Locomotion > Jump`) on the left controller Y button, 1.25 m, hold-to-jump-higher, no double jump. Uses the XRI **Gravity Provider** (`Locomotion > Gravity`, ground check ignores triggers).
-
+- **Jump Provider** (locomotion provider) on `XR Origin > Locomotion > Jump`. Use left controller Y button.
+- 
 ### 3. Automatic doors (Door_Animation, Door_Sliding)
 - `AutoDoor.cs` on `Door_Animation > Door Trigger Zone`.
 - The door opens when the Player approaches (enters an invisible collider) and closes once the player is a door-width past the threshold; it reverses smoothly mid-swing.
 - **Door_Sliding**: the same door as a sliding door (animation `Door Slide`, controller `Door_Sliding`), sliding into a wall pocket.
 
 ### 4. Crank with sliding cubes
-- `CrankWheel.cs` (grabbable crank following the hand, 3 turns, haptic ticks, 0–1 value + event) and `CrankCubeSeparator.cs`.
-- `Direct Interaction > Crank` left of the cabinet at standing height (post, hub, arm, handle) with two cubes (blue/orange) behind it that slide apart when cranking clockwise and come back anticlockwise.
+- `CrankWheel.cs` (grabbable crank following the hand, 3 turns).
+- `Direct Interaction > Crank` left of the cabinet at standing height with two cubes (blue/orange) behind it that slide apart when cranking clockwise and come back anticlockwise.
 
 ### 5. Presence pad works with the CharacterController
 - `PlayAnimation.cs`: the pad trigger reaches 2 mm up (Trigger Height), uses a kinematic rigidbody, tracks the player more robustly.
 
 ### 6. Lift
-- `lift.cs`: the lift carries the player by its movement instead of parenting the XR Origin (no more rig distortion / falling through the platform).
-- `lift > Sphere`: Simple Interactable + Poke Filter; the lift starts on press (Select) anywhere on the button, colour feedback kept.
-- XRI interaction layer **Poke**; **Poke Interactor** on each hand (fingertip).
+- The lift carries the player by its movement: `lift.cs`.
+- Simple Interactable + Poke Filter sphere; the lift starts on press (Select) anywhere on the button with colour feedback. 
+- **Poke Interactor** on each hand (fingertip).
 
 ### 7. XR Origin
 - **Move** on the right stick, **continuous turn** on the left stick.
 - Climb provider disables Move and Jump while climbing.
 - CharacterController radius 0.1 → 0.2 m so it can interact with objects on the ground.
-- Poke interactors: handedness Left/Right, added (first) to each hand's Interaction Group.
 
 ### 8. Scene Status (beginner report)
 - Object **Scene Status** with `SceneStatus.cs` and `Editor/SceneStatusEditor.cs`.
@@ -81,7 +80,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Loads a Fab download folder (auto-detects BaseColor, Normal, Roughness, Gloss, Metalness, AO, Displacement, Opacity, ORM/ORDp), packs Metallic+Smoothness and Opacity into alpha like Bridge did, sets import settings, creates a URP/Lit material in `Megascans/Surfaces/<name>`.
 
 ### 11. Timeline Clip Offset Tool rewritten
-- **Tools › VRgarden › Timeline Clip Offset Tool** (`Editor/TimelineOffsetEditor.cs`): saving and Undo fixed, 'Apply to all clips' limited to the selected character, Scene-view hook always active, normal selection kept (Shift only), no constant repainting, character ignored by the click, correct track-space conversion, facing direction option, typed position, Timeline refresh, clip markers in the Scene view.
+- **Tools › Animation › Timeline Clip Offset Tool** (`Editor/TimelineOffsetEditor.cs`): saving and Undo fixed, 'Apply to all clips' limited to the selected character, Scene-view hook always active, normal selection kept (Shift only), no constant repainting, character ignored by the click, correct track-space conversion, facing direction option, typed position, Timeline refresh, clip markers in the Scene view.
 - Fills in the character, Timeline and Playable Director automatically from the selection.
 
 ### 12. Boat
@@ -112,7 +111,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Level of detail of the selected model, with a checklist for smooth LOD transitions.
 
 ### 17. Texel Density Checker
-A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. 
+**Tools › Animation › Texel Density Checker**. A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. 
 
 Select a mesh, pick your texture size and click a button:
 
