@@ -1,0 +1,228 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
+
+/// <summary>
+/// Tools › VRgarden › Animation Browser.
+/// Scans a folder for Animator Controllers (and loose animation clips), lets you search them by name,
+/// and drag clips onto a Timeline Animation track. Timeline only accepts animation clips:
+/// dragging a controller drops all of its clips. With the Timeline Clip Offset Tool open, dropped clips
+/// get its offset automatically.
+/// </summary>
+public class AnimationBrowserWindow : EditorWindow
+{
+    const string k_FolderKey = "VRgarden.AnimationBrowser.Folder";
+    // Prefixes hidden in the list (the assets keep their names): ctrl_, MCU_ ...
+    static readonly Regex k_Prefix = new Regex(@"^((ctrl|mcu)[_\- ]+)+", RegexOptions.IgnoreCase);
+
+    class ControllerEntry
+    {
+        public RuntimeAnimatorController controller;   // null for the 'loose clips' group
+        public string name, path;
+        public AnimationClip[] clips;
+        public bool open;
+    }
+
+    DefaultAsset m_Folder;
+    bool m_Subfolders = true, m_LooseClips = true;
+    string m_Search = "";
+    List<ControllerEntry> m_Entries = new List<ControllerEntry>();
+    Vector2 m_Scroll;
+    string m_Status = "";
+
+    Object[] m_DragObjects;
+    string m_DragTitle;
+    Vector2 m_DragStart;
+
+    [MenuItem("Tools/Animation/Animation Browser", false, 1000)]
+    static void Open()
+    {
+        var w = GetWindow<AnimationBrowserWindow>("Animation Browser");
+        w.minSize = new Vector2(340, 300);
+    }
+
+    void OnEnable()
+    {
+        string saved = EditorPrefs.GetString(k_FolderKey, "Assets");
+        m_Folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(AssetDatabase.IsValidFolder(saved) ? saved : "Assets");
+        Scan();
+    }
+
+    static string Display(string assetName)
+    {
+        string n = k_Prefix.Replace(assetName, "");
+        return n.Length > 0 ? n : assetName;
+    }
+
+    // ------------------------------------------------------------------ UI
+
+    void OnGUI()
+    {
+        GUILayout.Label("Animation Browser", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            EditorGUI.BeginChangeCheck();
+            m_Folder = (DefaultAsset)EditorGUILayout.ObjectField(new GUIContent("Folder", "Drag a folder from the Project window, or pick one."), m_Folder, typeof(DefaultAsset), false);
+            if (EditorGUI.EndChangeCheck() && m_Folder != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(m_Folder))) m_Folder = null;
+            if (GUILayout.Button("Scan", GUILayout.Width(55))) Scan();
+        }
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            m_Subfolders = EditorGUILayout.ToggleLeft(new GUIContent("Subfolders", "Also scan the folders inside."), m_Subfolders, GUILayout.Width(95));
+            m_LooseClips = EditorGUILayout.ToggleLeft(new GUIContent("Clips without controller", "Also list animation clips that no controller uses, grouped by the file (FBX) they come from."), m_LooseClips);
+        }
+
+        m_Search = EditorGUILayout.TextField(new GUIContent("Search", "Words in a controller or clip name, e.g. 'walk left'. All words must match."), m_Search, EditorStyles.toolbarSearchField);
+        EditorGUILayout.LabelField(m_Status + "  ·  Drag a clip (or a controller) onto a Timeline Animation track.", EditorStyles.miniLabel);
+
+        m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+        string[] words = m_Search.ToLowerInvariant().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+        int shown = 0;
+        foreach (var e in m_Entries)
+        {
+            bool ctrlMatch = Matches(e.name, words);
+            var clips = ctrlMatch ? e.clips : e.clips.Where(c => Matches(c.name, words)).ToArray();
+            if (!ctrlMatch && clips.Length == 0) continue;
+            shown++;
+            bool searchingClip = words.Length > 0 && !ctrlMatch;   // searching for a clip opens its controller
+            bool open = e.open || searchingClip;
+            DrawControllerRow(e, clips, ref open);
+            if (!searchingClip) e.open = open;
+            if (open) foreach (var c in clips) DrawClipRow(c);
+        }
+        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? "No controllers found. Choose a folder and press Scan." : "Nothing matches '" + m_Search + "'.", MessageType.Info);
+        EditorGUILayout.EndScrollView();
+
+        HandleDragOut();
+    }
+
+    void DrawControllerRow(ControllerEntry e, AnimationClip[] clips, ref bool open)
+    {
+        var rect = EditorGUILayout.GetControlRect(false, 22);
+        EditorGUI.DrawRect(rect, new Color(0.5f, 0.5f, 0.5f, 0.12f));
+        var fold = new Rect(rect.x + 2, rect.y + 3, 14, 16);
+        open = EditorGUI.Foldout(fold, open, GUIContent.none, true);
+        var label = new Rect(fold.xMax + 2, rect.y + 2, rect.xMax - fold.xMax - 4, 18);
+        var file = e.controller == null ? AssetDatabase.LoadMainAssetAtPath(e.path) : null;   // the FBX a clip group comes from
+        var icon = e.controller != null ? EditorGUIUtility.ObjectContent(e.controller, typeof(RuntimeAnimatorController)).image
+                 : file != null ? AssetPreview.GetMiniThumbnail(file) : EditorGUIUtility.IconContent("AnimationClip Icon").image;
+        string name = Display(e.name);
+        GUI.Label(label, new GUIContent(" " + name + "  (" + clips.Length + ")", icon, e.path + "\nDrag: drops all its clips onto the Timeline. Double-click: show in the Project window."), EditorStyles.boldLabel);
+        DragSource(label, clips.Cast<Object>().ToArray(), name);
+        PingOnDoubleClick(label, e.controller != null ? (Object)e.controller : file);
+    }
+
+    void DrawClipRow(AnimationClip clip)
+    {
+        var rect = EditorGUILayout.GetControlRect(false, 20);
+        var info = new Rect(rect.xMax - 70, rect.y + 1, 68, 18);
+        var label = new Rect(rect.x + 22, rect.y + 1, info.x - rect.x - 26, 18);
+        string tip = AssetDatabase.GetAssetPath(clip) + " (" + clip.name + ")\n" + clip.length.ToString("0.00") + " s, " + clip.frameRate + " fps" +
+                     (clip.isHumanMotion ? ", humanoid" : "") + (clip.isLooping ? ", loops" : "") + "\nDrag onto a Timeline Animation track. Double-click: show in the Project window.";
+        GUI.Label(label, new GUIContent(Display(clip.name), EditorGUIUtility.IconContent("AnimationClip Icon").image, tip));
+        GUI.Label(info, clip.length.ToString("0.0") + " s" + (clip.isLooping ? " ⟳" : "") + (clip.isHumanMotion ? " H" : ""), EditorStyles.miniLabel);
+        DragSource(label, new Object[] { clip }, Display(clip.name));
+        PingOnDoubleClick(label, clip);
+    }
+
+    static void PingOnDoubleClick(Rect rect, Object obj)
+    {
+        var ev = Event.current;
+        if (obj != null && ev.type == EventType.MouseDown && ev.clickCount == 2 && rect.Contains(ev.mousePosition)) { EditorGUIUtility.PingObject(obj); ev.Use(); }
+    }
+
+    // Search finds the shown name and the real asset name.
+    static bool Matches(string assetName, string[] words)
+    {
+        string n = assetName.ToLowerInvariant() + " " + Display(assetName).ToLowerInvariant();
+        return words.All(w => n.Contains(w));
+    }
+
+    // ------------------------------------------------------------------ drag to Timeline
+
+    void DragSource(Rect rect, Object[] objects, string title)
+    {
+        var e = Event.current;
+        if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 1 && rect.Contains(e.mousePosition) && objects.Length > 0)
+        {
+            m_DragObjects = objects;
+            m_DragTitle = title;
+            m_DragStart = e.mousePosition;
+        }
+    }
+
+    void HandleDragOut()
+    {
+        var e = Event.current;
+        if (e.type == EventType.MouseUp) m_DragObjects = null;
+        if (e.type == EventType.MouseDrag && m_DragObjects != null && (e.mousePosition - m_DragStart).magnitude > 5f)
+        {
+            DragAndDrop.PrepareStartDrag();
+            DragAndDrop.objectReferences = m_DragObjects;
+            DragAndDrop.paths = m_DragObjects.Select(AssetDatabase.GetAssetPath).ToArray();
+            DragAndDrop.StartDrag(m_DragTitle);
+            m_DragObjects = null;
+            e.Use();
+        }
+    }
+
+    // ------------------------------------------------------------------ scan
+
+    void Scan()
+    {
+        string folder = m_Folder != null ? AssetDatabase.GetAssetPath(m_Folder) : "Assets";
+        EditorPrefs.SetString(k_FolderKey, folder);
+        var open = new HashSet<string>(m_Entries.Where(x => x.open).Select(x => x.path));
+        m_Entries.Clear();
+
+        var used = new HashSet<AnimationClip>();
+        foreach (var guid in AssetDatabase.FindAssets("t:RuntimeAnimatorController", new[] { folder }))
+        {
+            string p = AssetDatabase.GUIDToAssetPath(guid);
+            if (!m_Subfolders && System.IO.Path.GetDirectoryName(p).Replace('\\', '/') != folder) continue;
+            var c = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(p);
+            if (c == null) continue;
+            var clips = c.animationClips.Where(x => x != null).Distinct().OrderBy(x => Display(x.name)).ToArray();
+            foreach (var x in clips) used.Add(x);
+            m_Entries.Add(new ControllerEntry { controller = c, name = c.name, path = p, clips = clips, open = open.Contains(p) });
+        }
+        m_Entries = m_Entries.OrderBy(x => Display(x.name)).ToList();
+
+        int loose = 0;
+        if (m_LooseClips)
+        {
+            // Clips no controller uses, grouped by the file they come from (an FBX can hold a whole animation pack).
+            var byFile = new SortedDictionary<string, List<AnimationClip>>();
+            var seen = new HashSet<AnimationClip>();
+            foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip", new[] { folder }))
+            {
+                string p = AssetDatabase.GUIDToAssetPath(guid);
+                if (!m_Subfolders && System.IO.Path.GetDirectoryName(p).Replace('\\', '/') != folder) continue;
+                foreach (var a in AssetDatabase.LoadAllAssetsAtPath(p))
+                    if (a is AnimationClip clip && !clip.name.StartsWith("__preview__") && !used.Contains(clip) && seen.Add(clip))
+                    {
+                        if (!byFile.TryGetValue(p, out var list)) byFile[p] = list = new List<AnimationClip>();
+                        list.Add(clip);
+                    }
+            }
+            loose = seen.Count;
+            var looseEntries = new List<ControllerEntry>();
+            foreach (var kv in byFile)
+            {
+                // A file with a single clip is listed under one shared group, so the list doesn't fill with one-line groups.
+                if (kv.Value.Count == 1) continue;
+                looseEntries.Add(new ControllerEntry { name = System.IO.Path.GetFileNameWithoutExtension(kv.Key), path = kv.Key,
+                    clips = kv.Value.OrderBy(x => Display(x.name)).ToArray(), open = open.Contains(kv.Key) });
+            }
+            var singles = byFile.Where(kv => kv.Value.Count == 1).Select(kv => kv.Value[0]).OrderBy(x => Display(x.name)).ToArray();
+            if (singles.Length > 0)
+                looseEntries.Add(new ControllerEntry { name = "Single clips", path = folder + "#singles", clips = singles, open = open.Contains(folder + "#singles") });
+            m_Entries.AddRange(looseEntries.OrderBy(x => Display(x.name)));
+        }
+        m_Status = m_Entries.Count(x => x.controller != null) + " controllers, " + (used.Count + loose) + " clips";
+        Repaint();
+    }
+}

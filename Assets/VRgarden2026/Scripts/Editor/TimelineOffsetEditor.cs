@@ -23,6 +23,11 @@ public class TimelineOffsetEditor : EditorWindow
     bool m_SetFacing;
     float m_FacingY;
     Vector3 m_TargetWorld;                // shown and editable in the window
+    bool m_HasTarget;                     // a position was applied (Shift+click or typed): new clips can get it too
+    bool m_AutoApplyNew = true;           // give that offset to clips dropped on the character's track
+    HashSet<TimelineClip> m_KnownClips;
+    TimelineAsset m_KnownTimeline;
+    double m_NextWatch;
 
     Vector3? m_Preview;                   // where Shift+click would land
     Vector2 m_Scroll;
@@ -30,12 +35,14 @@ public class TimelineOffsetEditor : EditorWindow
 
     struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
 
-    [MenuItem("Tools/VRgarden/Timeline Clip Offset Tool")]
+    [MenuItem("Tools/Animation/Timeline Clip Offset Tool", false, 1003)]
     public static void ShowWindow() => GetWindow<TimelineOffsetEditor>("Clip Offset Tool");
 
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).
     void OnEnable()
     {
+        EditorApplication.update -= WatchNewClips;
+        EditorApplication.update += WatchNewClips;
         SceneView.duringSceneGui += OnSceneGUI;
         // Opened with a character selected: fill in the character and its Timeline automatically.
         if (m_Character == null && m_Timeline == null)
@@ -87,6 +94,7 @@ public class TimelineOffsetEditor : EditorWindow
 
     void OnDisable()
     {
+        EditorApplication.update -= WatchNewClips;
         SceneView.duringSceneGui -= OnSceneGUI;
         m_Preview = null;
         SceneView.RepaintAll();
@@ -188,6 +196,8 @@ public class TimelineOffsetEditor : EditorWindow
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Clip Start Position (world):", EditorStyles.boldLabel);
         m_TargetWorld = EditorGUILayout.Vector3Field("Position", m_TargetWorld);
+        m_AutoApplyNew = EditorGUILayout.ToggleLeft(new GUIContent("Apply to clips dropped on the Timeline" + (m_HasTarget ? "" : " (after the first Apply)"),
+            "New clips added to this character's tracks (e.g. dragged from the Animation Browser) get this position" + (m_SetFacing ? " and facing" : "") + " straight away."), m_AutoApplyNew);
         if (GUILayout.Button("Apply typed position"))
             ApplyOffset(m_TargetWorld);
 
@@ -261,6 +271,25 @@ public class TimelineOffsetEditor : EditorWindow
 
     // ============================================================== apply
 
+    // ========================================================= new clips
+
+    void WatchNewClips()
+    {
+        if (EditorApplication.timeSinceStartup < m_NextWatch || EditorApplication.isPlayingOrWillChangePlaymode) return;
+        m_NextWatch = EditorApplication.timeSinceStartup + 0.25;
+        if (m_Timeline == null || m_Character == null || m_Director == null) { m_KnownClips = null; return; }
+        var clips = CharacterClips();
+        if (m_KnownClips == null || m_KnownTimeline != m_Timeline)
+        {
+            m_KnownClips = new HashSet<TimelineClip>(clips.Select(c => c.clip));
+            m_KnownTimeline = m_Timeline;
+            return;
+        }
+        var added = clips.Where(c => !m_KnownClips.Contains(c.clip)).ToList();
+        foreach (var c in clips) m_KnownClips.Add(c.clip);
+        if (added.Count > 0 && m_AutoApplyNew && m_HasTarget) ApplyTo(added, m_TargetWorld, "new clip");
+    }
+
     void ApplyOffset(Vector3 worldPosition)
     {
         var targets = CharacterClips().Where(c => m_ApplyToAllClips || c.clip == m_SelectedClip).ToList();
@@ -270,6 +299,16 @@ public class TimelineOffsetEditor : EditorWindow
             return;
         }
 
+        m_HasTarget = true;
+        m_TargetWorld = worldPosition;   // new clips get the same position
+        ApplyTo(targets, worldPosition, m_ApplyToAllClips ? null : targets[0].clip.displayName);
+        // From now on, only clips added after this point count as new.
+        m_KnownClips = new HashSet<TimelineClip>(CharacterClips().Select(c => c.clip));
+        m_KnownTimeline = m_Timeline;
+    }
+
+    void ApplyTo(List<ClipRef> targets, Vector3 worldPosition, string what)
+    {
         // The offsets live on each clip's AnimationPlayableAsset (a sub-asset of the timeline):
         // record and dirty those, so Undo works and the change is saved.
         var objects = new List<Object> { m_Timeline };
@@ -290,9 +329,10 @@ public class TimelineOffsetEditor : EditorWindow
         if (m_Director != null) m_Director.Evaluate();
         SceneView.RepaintAll();
 
-        Debug.Log(m_ApplyToAllClips
+        Debug.Log(what == null
             ? $"Clip Offset Tool: moved {targets.Count} clip(s) of {m_Character.name} to {worldPosition}"
-            : $"Clip Offset Tool: moved '{targets[0].clip.displayName}' to {worldPosition}");
+            : what == "new clip" ? $"Clip Offset Tool: placed new clip '{targets[0].clip.displayName}' at {worldPosition}"
+            : $"Clip Offset Tool: moved '{what}' to {worldPosition}");
     }
 
     // ========================================================= helpers

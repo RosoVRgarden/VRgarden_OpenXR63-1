@@ -27,7 +27,7 @@ public class TextureFlipWindow : EditorWindow
     string Suffix => m_Mode == 0 ? "_flipX" : m_Mode == 1 ? "_flipY" : m_Mode == 2 ? "_flipXY" : "_rot90";
     string ModeName => m_Mode == 0 ? "Flip X" : m_Mode == 1 ? "Flip Y" : m_Mode == 2 ? "Flip XY" : "Rotate 90°";
 
-    [MenuItem("Tools/VRgarden/Texture & Material Flip")]
+    [MenuItem("Tools/Material/Texture & Material Flip", false, 1007)]
     static void Open()
     {
         var w = GetWindow<TextureFlipWindow>("Flip");

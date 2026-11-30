@@ -60,7 +60,7 @@ public class ModelLightmapCheckWindow : EditorWindow
     Vector2 m_Scroll;
     GUIStyle m_Dot, m_Value, m_Title;
 
-    [MenuItem("Tools/VRgarden/Lightmap Model Check")]
+    [MenuItem("Tools/Material/Lightmap Model Check", false, 1004)]
     static void Open()
     {
         var w = GetWindow<ModelLightmapCheckWindow>("Lightmap Model Check");

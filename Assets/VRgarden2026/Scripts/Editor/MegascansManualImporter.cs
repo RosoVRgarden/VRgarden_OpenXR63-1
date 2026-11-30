@@ -43,7 +43,7 @@ namespace Quixel
         Vector2 m_Scroll;
         string m_Log = "";
 
-        [MenuItem("Tools/VRgarden/Material Importer (Quixel Fab)")]
+        [MenuItem("Tools/Material/Material Importer (Quixel Fab)", false, 1005)]
         public static void Open()
         {
             var w = GetWindow<MegascansManualImporter>("Material Importer");
@@ -240,13 +240,16 @@ namespace Quixel
         {
             string lower = fileName.ToLowerInvariant();
             var tokens = lower.Split(new[] { '_', '-', ' ', '.' }, StringSplitOptions.RemoveEmptyEntries);
+            // Older Poliigon downloads end with the workflow, not the map type: "Wood_AO_3K_METALNESS", "Wood_COL_3K_SPECULAR".
+            if (tokens.Length > 2 && (tokens[tokens.Length - 1] == "metalness" || tokens[tokens.Length - 1] == "specular"))
+                tokens = tokens.Take(tokens.Length - 1).ToArray();
             bool unreal = lower.StartsWith("t_");
             directX = tokens.Contains("dx") || tokens.Contains("normaldx") || tokens.Contains("directx") || (unreal && !tokens.Contains("gl") && !tokens.Contains("normalgl"));
 
             bool Has(params string[] keys) => tokens.Any(t => keys.Contains(t));
             bool HasShort(params string[] keys) => unreal && tokens.Length > 1 && keys.Contains(tokens[tokens.Length - 1]);
 
-            if (Has("preview", "thumb", "thumbnail", "cavity", "curvature", "fuzz", "specular", "translucency", "transmission", "bump", "normalbump")) return null;
+            if (Has("preview", "thumb", "thumbnail", "cavity", "curvature", "fuzz", "specular", "translucency", "transmission", "bump", "normalbump", "nrm16", "disp16", "normal16", "displacement16")) return null;   // 16-bit duplicates: the 8-bit map is used
             if (Has("ordp", "ord")) return "ordp";
             if (Has("orm", "arm", "rma")) return "orm";
             if (Has("mrao")) return "mrao";

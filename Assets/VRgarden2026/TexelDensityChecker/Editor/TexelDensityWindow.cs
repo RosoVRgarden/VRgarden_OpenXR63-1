@@ -20,7 +20,7 @@ namespace TexelDensity.Editor
         MessageType m_MessageType = MessageType.Info;
         GUIStyle m_Section, m_Big;
 
-        [MenuItem("Tools/VRgarden/Texel Density Checker")]
+        [MenuItem("Tools/Material/Texel Density Checker", false, 1006)]
         public static void Open()
         {
             var w = GetWindow<TexelDensityWindow>("Texel Density");

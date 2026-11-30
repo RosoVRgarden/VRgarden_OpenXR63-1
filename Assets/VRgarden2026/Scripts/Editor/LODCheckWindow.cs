@@ -47,7 +47,7 @@ public class LODCheckWindow : EditorWindow
     Vector2 m_Scroll;
     GUIStyle m_Dot, m_Value, m_Title, m_SectionTitle;
 
-    [MenuItem("Tools/VRgarden/Optimiser")]
+    [MenuItem("Tools/Performance/Optimiser", false, 1008)]
     static void Open()
     {
         var w = GetWindow<LODCheckWindow>("Optimiser");

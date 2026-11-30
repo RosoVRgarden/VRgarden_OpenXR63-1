@@ -25,7 +25,7 @@ public class ExportNewVersionWindow : EditorWindow
 
     class Entry { public string path; public DateTime modified; public bool include = true; }
 
-    [MenuItem("Tools/Utils/Export New Version as Package")]
+    [MenuItem("Tools/Utils/Export New Version as Package", false, 1009)]
     static void Open()
     {
         var w = GetWindow<ExportNewVersionWindow>("Export New Version");
