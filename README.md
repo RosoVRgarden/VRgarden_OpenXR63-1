@@ -77,7 +77,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Interactive 'Sun Over The Day' bar (sunrise, solar noon, sunset) and Kelvin colour sliders.
 
 ### 10. Megascans / Fab manual material importer
-- **Tools › VRgarden › Material Importer (Quixel Fab)** (`Editor/MegascansManualImporter.cs`, replaces the Quixel Bridge workflow).
+- **Tools › Material › Material Importer (Quixel Fab)**
 - Loads a Fab download folder (auto-detects BaseColor, Normal, Roughness, Gloss, Metalness, AO, Displacement, Opacity, ORM/ORDp), packs Metallic+Smoothness and Opacity into alpha like Bridge did, sets import settings, creates a URP/Lit material in `Megascans/Surfaces/<name>`.
 
 ### 11. Timeline Clip Offset Tool rewritten
@@ -92,21 +92,22 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Exit (Y or B; Vive: trackpad): the boat returns to the nearest shore tagged **surface** and the player steps out.
 
 ### 13. Lighting Check
-- Object **`* Lighting Check *`** in the Hierarchy (`LightingCheck.cs`).
+- Object **`* Lighting Check *`** in the Hierarchy.
 - Finds lighting and lightmapping problems based on Unity's [Lightmapping Troubleshooting Guide](https://discussions.unity.com/t/lightmapping-troubleshooting-guide/895352) and recommends fixes.
 - **VR safe** section: lighting settings checked against the wiki [Light Settings](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Light-Settings) page.
 - Scene lighting: lamps Baked with soft shadows, Light Probe Group, Baked GI, SSAO on `PC_Renderer`.
 
 ### 14. Lightmap Model Check
-- **Tools › VRgarden › Lightmap Model Check** (or right-click an FBX › **VRgarden › Check Model for Lightmapping**).
+- **Tools › Material › Lightmap Model Check**
 - Checks an imported model's lightmap UVs, static flags and materials (predicted reflectivity, half-metal warning) and recommends Lighting settings.
 
 ### 15. Texture & Material Flip
-- **Tools › VRgarden › Texture & Material Flip** (or right-click › **VRgarden › Flip Texture or Material...**).
+- **Tools › Material › Texture & Material Flip**
 - Flip X, Y or XY, rotate 90°, with a preview; works on textures and on every texture of a material.
 
 ### 16. Optimiser
-- **Tools › VRgarden › Optimiser** (or right-click an FBX › **VRgarden › Optimiser**), based on the wiki [LOD](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/LOD) page.
+- **Tools › Performance › Optimiser** (or right-click an FBX)
+- Based on the wiki [LOD](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/LOD) page.
 - Scene triangles, heaviest objects and objects without LOD; **Measure** plays the scene and reads draw calls, SetPass, shadow casters and texture memory.
 - Level of detail of the selected model, with a checklist for smooth LOD transitions.
 
@@ -120,6 +121,25 @@ Select a mesh, pick your texture size and click a button:
 - **Copy** the density of the active object to the other selected objects
 - **Select** faces or UV islands by texel density or UV space
 - **Visualise** texel density, UV islands, UV space and distortion with a checker material and colour overlays in the Scene view
-
+  
 Works with all render pipelines. Open it from **Tools ▸ Texel Density Checker**.
 Released under GPL-3.0-or-later, like the original add-on.
+
+### 18. Animation Browser
+- **Tools › Animation › Animation Browser**.
+- Scans a folder (and its subfolders) for Animator Controllers and lists their clips, with length, ⟳ for looping clips and **H** for Humanoid ones. Clips that no controller uses are grouped by the FBX file they come from.
+- **Drag** a clip, or a whole controller or file (all its clips), onto a Timeline Animation track.
+
+### 19. Attach Prop to Hand
+- **Tools › Animation › Attach Prop to Hand**.
+- Choose a Timeline clip (select it in the Timeline window, or drop its animation), a prop (a knife, a bottle…) and the left or right hand.
+- The prop is parented to the character's hand bone, so it follows the animation, and an **Activation track** shows it only while that clip plays.
+- **Props on this character** lists the props in each hand with a **Select** button, to rotate them into the grip.
+
+### 20. Fix Unreal Animation
+- **Tools › Animation › Fix Unreal Animation**.
+- Clips made for an Unreal skeleton (pelvis, spine_01, thigh_l…) are imported as Generic and only play on the exact same skeleton, e.g. a UE5 clip fails on a UE4 mannequin. The tool re-imports them as **Humanoid** so Unity retargets them onto any Humanoid character.
+- Works on selected files or a whole folder, with Bake Into Pose options for root rotation, height and position, and **Undo last fix**. Character models are left alone unless ticked.
+
+
+
