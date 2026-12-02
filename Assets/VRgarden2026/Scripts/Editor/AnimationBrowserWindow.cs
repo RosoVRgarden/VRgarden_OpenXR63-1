@@ -13,7 +13,7 @@ using UnityEngine;
 /// </summary>
 public class AnimationBrowserWindow : EditorWindow
 {
-    const string k_FolderKey = "VRgarden.AnimationBrowser.Folder";
+    const string k_DefaultFolder = "Assets/VRgarden Animations";   // opened by default; if missing, no folder (None)
     // Prefixes hidden in the list (the assets keep their names): ctrl_, MCU_ ...
     static readonly Regex k_Prefix = new Regex(@"^((ctrl|mcu)[_\- ]+)+", RegexOptions.IgnoreCase);
 
@@ -45,9 +45,18 @@ public class AnimationBrowserWindow : EditorWindow
 
     void OnEnable()
     {
-        string saved = EditorPrefs.GetString(k_FolderKey, "Assets");
-        m_Folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(AssetDatabase.IsValidFolder(saved) ? saved : "Assets");
+        m_Folder = AssetDatabase.IsValidFolder(k_DefaultFolder) ? AssetDatabase.LoadAssetAtPath<DefaultAsset>(k_DefaultFolder) : null;
         Scan();
+    }
+
+    // The window may stay open on None: pick the default folder up as soon as it exists.
+    void OnFocus()
+    {
+        if (m_Folder == null && AssetDatabase.IsValidFolder(k_DefaultFolder))
+        {
+            m_Folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(k_DefaultFolder);
+            Scan();
+        }
     }
 
     static string Display(string assetName)
@@ -93,7 +102,7 @@ public class AnimationBrowserWindow : EditorWindow
             if (!searchingClip) e.open = open;
             if (open) foreach (var c in clips) DrawClipRow(c);
         }
-        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? "No controllers found. Choose a folder and press Scan." : "Nothing matches '" + m_Search + "'.", MessageType.Info);
+        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? (m_Folder == null ? "No 'VRgarden Animations' folder in Assets. Drag a folder into Folder and press Scan." : "No controllers or clips found in this folder.") : "Nothing matches '" + m_Search + "'.", MessageType.Info);
         EditorGUILayout.EndScrollView();
 
         HandleDragOut();
@@ -173,8 +182,14 @@ public class AnimationBrowserWindow : EditorWindow
 
     void Scan()
     {
-        string folder = m_Folder != null ? AssetDatabase.GetAssetPath(m_Folder) : "Assets";
-        EditorPrefs.SetString(k_FolderKey, folder);
+        if (m_Folder == null)   // None: nothing to list until a folder is chosen
+        {
+            m_Entries.Clear();
+            m_Status = "No folder";
+            Repaint();
+            return;
+        }
+        string folder = AssetDatabase.GetAssetPath(m_Folder);
         var open = new HashSet<string>(m_Entries.Where(x => x.open).Select(x => x.path));
         m_Entries.Clear();
 

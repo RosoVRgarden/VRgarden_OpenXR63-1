@@ -35,6 +35,9 @@ namespace Quixel
         bool m_UseHeight;
         float m_HeightStrength = 0.01f;
         bool m_DoubleSidedCutout = true;
+        bool m_UseBaseAlpha;            // the base colour's own alpha is the cutout (e.g. Poliigon ALPHAMASKED)
+        Texture2D m_AlphaCheckedFor;     // base colour whose alpha was last checked
+        bool m_BaseHasCutout;
         int m_MaxSizeIndex = 2;
         static readonly string[] k_MaxSizes = { "512", "1024", "2048", "4096", "8192" };
         Vector2 m_Tiling = Vector2.one;
@@ -115,8 +118,17 @@ namespace Quixel
                     EditorGUI.indentLevel--;
                 }
             }
-            using (new EditorGUI.DisabledScope(m_Opacity == null))
-                m_DoubleSidedCutout = EditorGUILayout.Toggle(new GUIContent("Cutout: Double Sided", "With an opacity map the material uses Alpha Clipping; leaves and fences usually need both sides visible."), m_DoubleSidedCutout);
+            if (m_BaseColor != m_AlphaCheckedFor)
+            {
+                m_AlphaCheckedFor = m_BaseColor;
+                m_BaseHasCutout = m_BaseColor != null && HasCutoutAlpha(m_BaseColor);
+                if (m_BaseHasCutout && m_Opacity == null) m_UseBaseAlpha = true;   // found by itself: on
+            }
+            using (new EditorGUI.DisabledScope(m_BaseColor == null || m_Opacity != null))
+                m_UseBaseAlpha = EditorGUILayout.Toggle(new GUIContent("Cutout: Base Color Alpha" + (m_BaseHasCutout ? " (found)" : ""),
+                    "The base colour has its own transparency (e.g. Poliigon ALPHAMASKED grates, fences, leaves): transparent parts are cut out. Ticked by itself when the alpha has holes. An Opacity map, if there is one, is used instead."), m_UseBaseAlpha && m_Opacity == null);
+            using (new EditorGUI.DisabledScope(m_Opacity == null && !m_UseBaseAlpha))
+                m_DoubleSidedCutout = EditorGUILayout.Toggle(new GUIContent("Cutout: Double Sided", "With an opacity map or base colour alpha the material uses Alpha Clipping; leaves, grates and fences usually need both sides visible."), m_DoubleSidedCutout);
             m_ApplyToSelection = EditorGUILayout.Toggle(new GUIContent("Apply To Selected Objects", "Put the new material on the objects selected in the Hierarchy (like Bridge's 'Apply to Selection')."), m_ApplyToSelection);
 
             EditorGUILayout.Space(6);
@@ -147,6 +159,7 @@ namespace Quixel
         void ClearSlots()
         {
             m_BaseColor = m_Normal = m_Roughness = m_Gloss = m_Metalness = m_AO = m_Height = m_Opacity = m_Packed = null;
+            m_UseBaseAlpha = false; m_AlphaCheckedFor = null; m_BaseHasCutout = false;
             m_AssetName = "";
             m_Log = "";
         }
@@ -222,6 +235,7 @@ namespace Quixel
             switch (kind)
             {
                 case "albedo": if (m_BaseColor == null) m_BaseColor = tex; break;
+                case "albedoalpha": m_BaseColor = tex; m_UseBaseAlpha = true; break;   // colour + cutout in one file: preferred
                 case "normal": if (m_Normal == null) m_Normal = tex; break;
                 case "roughness": m_Roughness = tex; break;
                 case "gloss": m_Gloss = tex; break;
@@ -250,6 +264,8 @@ namespace Quixel
             bool HasShort(params string[] keys) => unreal && tokens.Length > 1 && keys.Contains(tokens[tokens.Length - 1]);
 
             if (Has("preview", "thumb", "thumbnail", "cavity", "curvature", "fuzz", "specular", "translucency", "transmission", "bump", "normalbump", "nrm16", "disp16", "normal16", "displacement16")) return null;   // 16-bit duplicates: the 8-bit map is used
+            // Poliigon alpha-masked downloads: the colour map carries the cutout in its alpha ("Grate_ALPHAMASKED_2K_METALNESS").
+            if (Has("alphamasked", "alphamask", "colalpha", "basecoloralpha", "albedoalpha")) return "albedoalpha";
             if (Has("ordp", "ord")) return "ordp";
             if (Has("orm", "arm", "rma")) return "orm";
             if (Has("mrao")) return "mrao";
@@ -334,6 +350,18 @@ namespace Quixel
                     report.Add("Opacity packed into the Base Color alpha (alpha clipping on)");
                 }
 
+                // --- or the base colour's own alpha is the cutout
+                else if (m_UseBaseAlpha)
+                {
+                    var imp = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(baseColor));
+                    imp.alphaSource = TextureImporterAlphaSource.FromInput;
+                    imp.alphaIsTransparency = true;          // no white or black fringe round the holes
+                    imp.mipMapsPreserveCoverage = true;      // thin bars don't vanish in the distance
+                    imp.alphaTestReferenceValue = 0.5f;
+                    imp.SaveAndReimport();
+                    report.Add("Base Color alpha used as cutout (alpha clipping on)");
+                }
+
                 // --- material
                 EditorUtility.DisplayProgressBar("Megascans importer", "Creating material…", 0.9f);
                 string matPath = matFolder + "/" + name + ".mat";
@@ -405,11 +433,12 @@ namespace Quixel
             mat.SetFloat("_Parallax", m_HeightStrength);
             SetKeyword(mat, "_PARALLAXMAP", height != null);
 
-            bool cutout = m_Opacity != null;
+            bool cutout = m_Opacity != null || m_UseBaseAlpha;
+            float cutoff = m_Opacity != null ? 0.33f : 0.5f;   // an alpha-masked colour is sharp black/white
             if (urp)
             {
                 mat.SetFloat("_AlphaClip", cutout ? 1f : 0f);
-                mat.SetFloat("_Cutoff", 0.33f);
+                mat.SetFloat("_Cutoff", cutoff);
                 mat.SetFloat("_Cull", cutout && m_DoubleSidedCutout ? 0f : 2f);
                 SetKeyword(mat, "_ALPHATEST_ON", cutout);
                 mat.renderQueue = cutout ? (int)RenderQueue.AlphaTest : -1;
@@ -418,7 +447,7 @@ namespace Quixel
             else
             {
                 mat.SetFloat("_Mode", cutout ? 1f : 0f);
-                mat.SetFloat("_Cutoff", 0.33f);
+                mat.SetFloat("_Cutoff", cutoff);
                 SetKeyword(mat, "_ALPHATEST_ON", cutout);
                 mat.renderQueue = cutout ? (int)RenderQueue.AlphaTest : -1;
             }
@@ -502,6 +531,17 @@ namespace Quixel
             var px = ReadPixels(src, out int w, out int h, maxSize);
             for (int i = 0; i < px.Length; i++) { byte v = Channel(px[i], channel); px[i] = new Color32(v, v, v, 255); }
             return WritePng(px, w, h, path, false, maxSize);
+        }
+
+        /// <summary>True if the texture's alpha has real holes (not just an opaque or near-opaque alpha channel).</summary>
+        static bool HasCutoutAlpha(Texture2D tex)
+        {
+            var imp = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(tex)) as TextureImporter;
+            if (imp == null || !imp.DoesSourceTextureHaveAlpha()) return false;
+            var px = ReadPixels(tex, out int w, out int h, 256);
+            int holes = 0;
+            for (int i = 0; i < px.Length; i++) if (px[i].a < 128) holes++;
+            return holes > px.Length / 100;   // more than 1 % transparent
         }
 
         static byte Channel(Color32 c, int ch) => ch == 0 ? c.r : ch == 1 ? c.g : ch == 2 ? c.b : c.a;

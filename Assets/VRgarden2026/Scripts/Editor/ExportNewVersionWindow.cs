@@ -46,8 +46,8 @@ public class ExportNewVersionWindow : EditorWindow
         {
             EditorGUILayout.LabelField(new GUIContent("Changes since", "Assets modified after this day (yyyy-mm-dd). Starts at the date of the last export."), GUILayout.Width(100));
             string s = EditorGUILayout.DelayedTextField(m_Since, GUILayout.Width(100));
-            if (s != m_Since) { m_Since = s; Scan(); }
-            if (GUILayout.Button("Refresh", GUILayout.Width(65))) Scan();
+            if (s != m_Since) { m_Since = s; RequestScan(false); }
+            if (GUILayout.Button(new GUIContent("Refresh", "Imports files changed on disk, then lists the changes again."), GUILayout.Width(65))) RequestScan(true);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("All", GUILayout.Width(40))) m_Entries.ForEach(e => e.include = true);
             if (GUILayout.Button("None", GUILayout.Width(45))) m_Entries.ForEach(e => e.include = false);
@@ -79,6 +79,22 @@ public class ExportNewVersionWindow : EditorWindow
             if (GUILayout.Button("Export " + count + " assets as package…", GUILayout.Height(28))) Export();
         if (!string.IsNullOrEmpty(m_Message)) EditorGUILayout.HelpBox(m_Message, MessageType.Info);
     }
+
+    // Rebuilding the list while the window is being drawn makes Unity keep the old picture until the next redraw.
+    // So the scan runs right after this frame, then the window redraws at once.
+    void RequestScan(bool importChanges)
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (this == null) return;
+            if (importChanges) AssetDatabase.Refresh();   // files saved by other apps are not imported yet
+            Scan();
+            Repaint();
+        };
+        GUIUtility.ExitGUI();
+    }
+
+    void OnFocus() => Repaint();
 
     void Scan()
     {
