@@ -6,7 +6,8 @@ using UnityEngine;
 
 /// <summary>
 /// Tools › VRgarden › Animation Browser.
-/// Scans a folder for Animator Controllers (and loose animation clips), lets you search them by name,
+/// Scans a folder for Animator Controllers (and loose animation clips), or lists its clips by subfolder,
+/// lets you search them by name,
 /// and drag clips onto a Timeline Animation track. Timeline only accepts animation clips:
 /// dragging a controller drops all of its clips. With the Timeline Clip Offset Tool open, dropped clips
 /// get its offset automatically.
@@ -17,16 +18,20 @@ public class AnimationBrowserWindow : EditorWindow
     // Prefixes hidden in the list (the assets keep their names): ctrl_, MCU_ ...
     static readonly Regex k_Prefix = new Regex(@"^((ctrl|mcu)[_\- ]+)+", RegexOptions.IgnoreCase);
 
+    const string k_PrefGroup = "VRgarden.AnimationBrowser.GroupByFolder";
+    static readonly string[] k_GroupModes = { "Controllers", "Folders" };
+
     class ControllerEntry
     {
-        public RuntimeAnimatorController controller;   // null for the 'loose clips' group
+        public RuntimeAnimatorController controller;   // null for a clip group (FBX file or folder)
+        public bool isFolder;                         // folder group: path is the folder
         public string name, path;
         public AnimationClip[] clips;
         public bool open;
     }
 
     DefaultAsset m_Folder;
-    bool m_Subfolders = true, m_LooseClips = true;
+    bool m_Subfolders = true, m_LooseClips = true, m_GroupByFolder;
     string m_Search = "";
     List<ControllerEntry> m_Entries = new List<ControllerEntry>();
     Vector2 m_Scroll;
@@ -45,6 +50,7 @@ public class AnimationBrowserWindow : EditorWindow
 
     void OnEnable()
     {
+        m_GroupByFolder = EditorPrefs.GetBool(k_PrefGroup, false);
         m_Folder = AssetDatabase.IsValidFolder(k_DefaultFolder) ? AssetDatabase.LoadAssetAtPath<DefaultAsset>(k_DefaultFolder) : null;
         Scan();
     }
@@ -78,10 +84,21 @@ public class AnimationBrowserWindow : EditorWindow
             if (EditorGUI.EndChangeCheck() && m_Folder != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(m_Folder))) m_Folder = null;
             if (GUILayout.Button("Scan", GUILayout.Width(55))) Scan();
         }
+        EditorGUI.BeginChangeCheck();
+        int mode = GUILayout.Toolbar(m_GroupByFolder ? 1 : 0, new[] {
+            new GUIContent(k_GroupModes[0], "One group per Animator Controller (plus clips no controller uses)."),
+            new GUIContent(k_GroupModes[1], "One group per folder, as in the Project window: every clip, controllers ignored.") });
+        if (EditorGUI.EndChangeCheck())
+        {
+            m_GroupByFolder = mode == 1;
+            EditorPrefs.SetBool(k_PrefGroup, m_GroupByFolder);
+            Scan();
+        }
         using (new EditorGUILayout.HorizontalScope())
         {
             m_Subfolders = EditorGUILayout.ToggleLeft(new GUIContent("Subfolders", "Also scan the folders inside."), m_Subfolders, GUILayout.Width(95));
-            m_LooseClips = EditorGUILayout.ToggleLeft(new GUIContent("Clips without controller", "Also list animation clips that no controller uses, grouped by the file (FBX) they come from."), m_LooseClips);
+            if (!m_GroupByFolder)
+                m_LooseClips = EditorGUILayout.ToggleLeft(new GUIContent("Clips without controller", "Also list animation clips that no controller uses, grouped by the file (FBX) they come from."), m_LooseClips);
         }
 
         m_Search = EditorGUILayout.TextField(new GUIContent("Search", "Words in a controller or clip name, e.g. 'walk left'. All words must match."), m_Search, EditorStyles.toolbarSearchField);
@@ -102,7 +119,7 @@ public class AnimationBrowserWindow : EditorWindow
             if (!searchingClip) e.open = open;
             if (open) foreach (var c in clips) DrawClipRow(c);
         }
-        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? (m_Folder == null ? "No 'VRgarden Animations' folder in Assets. Drag a folder into Folder and press Scan." : "No controllers or clips found in this folder.") : "Nothing matches '" + m_Search + "'.", MessageType.Info);
+        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? (m_Folder == null ? "No 'VRgarden Animations' folder in Assets. Drag a folder into Folder and press Scan." : m_GroupByFolder ? "No clips found in this folder." : "No controllers or clips found in this folder.") : "Nothing matches '" + m_Search + "'.", MessageType.Info);
         EditorGUILayout.EndScrollView();
 
         HandleDragOut();
@@ -115,10 +132,11 @@ public class AnimationBrowserWindow : EditorWindow
         var fold = new Rect(rect.x + 2, rect.y + 3, 14, 16);
         open = EditorGUI.Foldout(fold, open, GUIContent.none, true);
         var label = new Rect(fold.xMax + 2, rect.y + 2, rect.xMax - fold.xMax - 4, 18);
-        var file = e.controller == null ? AssetDatabase.LoadMainAssetAtPath(e.path) : null;   // the FBX a clip group comes from
+        var file = e.controller == null ? AssetDatabase.LoadMainAssetAtPath(e.path) : null;   // the FBX (or folder) a clip group comes from
         var icon = e.controller != null ? EditorGUIUtility.ObjectContent(e.controller, typeof(RuntimeAnimatorController)).image
+                 : e.isFolder ? EditorGUIUtility.IconContent("Folder Icon").image
                  : file != null ? AssetPreview.GetMiniThumbnail(file) : EditorGUIUtility.IconContent("AnimationClip Icon").image;
-        string name = Display(e.name);
+        string name = e.isFolder ? e.name : Display(e.name);
         GUI.Label(label, new GUIContent(" " + name + "  (" + clips.Length + ")", icon, e.path + "\nDrag: drops all its clips onto the Timeline. Double-click: show in the Project window."), EditorStyles.boldLabel);
         DragSource(label, clips.Cast<Object>().ToArray(), name);
         PingOnDoubleClick(label, e.controller != null ? (Object)e.controller : file);
@@ -192,6 +210,7 @@ public class AnimationBrowserWindow : EditorWindow
         string folder = AssetDatabase.GetAssetPath(m_Folder);
         var open = new HashSet<string>(m_Entries.Where(x => x.open).Select(x => x.path));
         m_Entries.Clear();
+        if (m_GroupByFolder) { ScanFolders(folder, open); return; }
 
         var used = new HashSet<AnimationClip>();
         foreach (var guid in AssetDatabase.FindAssets("t:RuntimeAnimatorController", new[] { folder }))
@@ -238,6 +257,50 @@ public class AnimationBrowserWindow : EditorWindow
             m_Entries.AddRange(looseEntries.OrderBy(x => Display(x.name)));
         }
         m_Status = m_Entries.Count(x => x.controller != null) + " controllers, " + (used.Count + loose) + " clips";
+        Repaint();
+    }
+
+    /// <summary>Every clip in the folder, one group per folder that holds clips, named by its path (e.g. Locomotion / Walk).</summary>
+    void ScanFolders(string folder, HashSet<string> open)
+    {
+        var byFolder = new Dictionary<string, List<AnimationClip>>();
+        var seen = new HashSet<AnimationClip>();
+        foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip", new[] { folder }))
+        {
+            string p = AssetDatabase.GUIDToAssetPath(guid);
+            string dir = System.IO.Path.GetDirectoryName(p).Replace('\\', '/');
+            if (!m_Subfolders && dir != folder) continue;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(p))
+                if (a is AnimationClip clip && !clip.name.StartsWith("__preview__") && seen.Add(clip))
+                {
+                    if (!byFolder.TryGetValue(dir, out var list)) byFolder[dir] = list = new List<AnimationClip>();
+                    list.Add(clip);
+                }
+        }
+        // Folders every group sits in (e.g. Assets/Animations in a pack) are left out of the names.
+        string common = folder;
+        if (byFolder.Count > 0)
+        {
+            var dirs = byFolder.Keys.ToList();
+            while (true)
+            {
+                var first = dirs[0];
+                if (first.Length <= common.Length) break;
+                int slash = first.IndexOf('/', common.Length + 1);
+                string next = slash < 0 ? first : first.Substring(0, slash);
+                if (!dirs.All(d => d == next || d.StartsWith(next + "/"))) break;
+                if (dirs.Any(d => d == next) && dirs.Count > 1) break;   // keep a folder that holds clips itself as a named group
+                common = next;
+            }
+        }
+        foreach (var kv in byFolder.OrderBy(x => x.Key, System.StringComparer.OrdinalIgnoreCase))
+        {
+            string rel = kv.Key.Length > common.Length ? kv.Key.Substring(common.Length + 1) : "";
+            m_Entries.Add(new ControllerEntry { isFolder = true, path = kv.Key, open = open.Contains(kv.Key),
+                name = rel.Length > 0 ? rel.Replace("/", " / ") : System.IO.Path.GetFileName(common),
+                clips = kv.Value.OrderBy(x => Display(x.name), System.StringComparer.OrdinalIgnoreCase).ToArray() });
+        }
+        m_Status = byFolder.Count + " folders, " + seen.Count + " clips";
         Repaint();
     }
 }
