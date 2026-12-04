@@ -17,6 +17,15 @@
       },
       "hash": "81542a7e86292b5c4c21b1782c5af23b567f45ce"
     },
+    "com.soupday.cc3_unity_tools": {
+      "version": "file:../CCiC-Unity-Tools-2.2.7",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.nuget.newtonsoft-json": "3.0.0",
+        "com.unity.timeline": "1.0.0"
+      }
+    },
     "com.unity.ai.navigation": {
       "version": "2.0.17",
       "depth": 0,
