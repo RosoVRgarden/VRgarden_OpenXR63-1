@@ -105,7 +105,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Flip X, Y or XY, rotate 90°, with a preview; works on textures and on every texture of a material.
 
 ### 16. Optimiser
-- **Tools › Performance › Optimiser** (or right-click an FBX)
+- **Tools › Performance › Optimiser** (select the FBX first)
 - Based on the wiki [LOD](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/LOD) page.
 - Scene triangles, heaviest objects and objects without LOD; **Measure** plays the scene and reads draw calls, SetPass, shadow casters and texture memory.
 - Level of detail of the selected model, with a checklist for smooth LOD transitions.

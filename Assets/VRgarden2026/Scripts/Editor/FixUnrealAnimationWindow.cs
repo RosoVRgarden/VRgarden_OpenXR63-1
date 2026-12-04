@@ -33,10 +33,12 @@ public class FixUnrealAnimationWindow : EditorWindow
     string m_Report;
 
     [MenuItem("Tools/Animation/Fix Unreal Animation", false, 1002)]
-    static void OpenWindow() => Open(null);
-
-    [MenuItem("Assets/VRgarden/Fix Unreal Animation")]
-    static void OpenFromSelection() => Open(Selection.objects);
+    static void OpenWindow() => Open(Selection.objects.Where(o =>
+    {
+        // Models or folders selected in the Project window are loaded straight away.
+        string p = AssetDatabase.GetAssetPath(o);
+        return !string.IsNullOrEmpty(p) && (AssetDatabase.IsValidFolder(p) || AssetImporter.GetAtPath(p) is ModelImporter);
+    }).ToArray());
 
     static void Open(Object[] selection)
     {

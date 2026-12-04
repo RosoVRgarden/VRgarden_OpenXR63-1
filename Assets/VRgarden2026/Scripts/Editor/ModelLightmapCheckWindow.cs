@@ -68,12 +68,6 @@ public class ModelLightmapCheckWindow : EditorWindow
         w.UseSelection();
     }
 
-    [MenuItem("Assets/VRgarden/Check Model for Lightmapping", false, 2000)]
-    static void OpenFromAsset() => Open();
-
-    [MenuItem("Assets/VRgarden/Check Model for Lightmapping", true)]
-    static bool OpenFromAssetValidate() => ModelFrom(Selection.activeObject) != null;
-
     void OnSelectionChange()
     {
         var m = ModelFrom(Selection.activeObject);

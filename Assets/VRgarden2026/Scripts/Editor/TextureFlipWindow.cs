@@ -34,9 +34,6 @@ public class TextureFlipWindow : EditorWindow
         w.minSize = new Vector2(360, 320);
     }
 
-    [MenuItem("Assets/VRgarden/Flip Texture or Material...", false, 2010)]
-    static void OpenFromAssets() => Open();
-
     void OnEnable() => m_SaveCopy = EditorPrefs.GetBool(k_PrefCopy, true);
     void OnSelectionChange() => Repaint();
 

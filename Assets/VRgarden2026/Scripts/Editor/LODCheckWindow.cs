@@ -55,12 +55,6 @@ public class LODCheckWindow : EditorWindow
         w.UseSelection();
     }
 
-    [MenuItem("Assets/VRgarden/Optimiser", false, 2001)]
-    static void OpenFromAsset() => Open();
-
-    [MenuItem("Assets/VRgarden/Optimiser", true)]
-    static bool OpenFromAssetValidate() => ModelFrom(Selection.activeObject) != null;
-
     void OnSelectionChange()
     {
         var m = ModelFrom(Selection.activeObject);
