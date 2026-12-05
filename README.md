@@ -135,9 +135,10 @@ Released under GPL-3.0-or-later, like the original add-on.
 - The prop is parented to the character's hand bone, so it follows the animation, and an **Activation track** shows it only while that clip plays.
 - **Props on this character** lists the props in each hand with a **Select** button, to rotate them into the grip.
 
-### 20. Fix Unreal Animation
-- **Tools › Animation › Fix Unreal Animation**.
-- Clips made for an Unreal skeleton (pelvis, spine_01, thigh_l…) are imported as Generic and only play on the exact same skeleton, e.g. a UE5 clip fails on a UE4 mannequin. The tool re-imports them as **Humanoid** so Unity retargets them onto any Humanoid character.
+### 20. Fix Animations
+- **Tools › Animation › Fix Animations**. Drop the clip that doesn't play into **Drop a clip**, or check selected files or a whole folder.
+- Clips made for an Unreal skeleton (pelvis, spine_01, thigh_l…) or downloaded from Mixamo (mixamorig:Hips…) are imported as Generic and only play on the exact same skeleton, e.g. a UE5 clip fails on a UE4 mannequin, a Mixamo walk does nothing on another character. The tool re-imports them as **Humanoid** so Unity retargets them onto any Humanoid character.
+- **Loop walk, run and idle clips** (by name) so they repeat when stretched on the Timeline instead of freezing after one cycle.
 - Works on selected files or a whole folder, with Bake Into Pose options for root rotation, height and position, and **Undo last fix**. Character models are left alone unless ticked.
 
 

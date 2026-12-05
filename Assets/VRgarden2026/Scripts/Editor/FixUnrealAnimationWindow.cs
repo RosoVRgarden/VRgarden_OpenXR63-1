@@ -4,15 +4,17 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Tools › VRgarden › Fix Unreal Animation (also right-click › VRgarden › Fix Unreal Animation).
-/// Animation FBX files made for an Unreal skeleton (pelvis, spine_01, thigh_l …) are imported as Generic,
-/// so they only play on a character with exactly the same bones. This re-imports them as Humanoid
+/// Tools › Animation › Fix Animations.
+/// Animation FBX files made for an Unreal skeleton (pelvis, spine_01, thigh_l …) or downloaded from Mixamo
+/// (mixamorig:Hips …) are imported as Generic, so they only play on a character with exactly the same bones. This re-imports them as Humanoid
 /// (avatar created from the file), so Unity retargets them onto any Humanoid character, e.g. a UE5 clip
 /// on a UE4 mannequin. Works on selected files or a whole folder.
 /// </summary>
 public class FixUnrealAnimationWindow : EditorWindow
 {
-    enum State { NeedsFix, Humanoid, NotUnreal, CharacterModel }
+    enum State { NeedsFix, Humanoid, NotSupported, CharacterModel }
+    static readonly System.Text.RegularExpressions.Regex k_Mixamo = new System.Text.RegularExpressions.Regex(@"^mixamorig\d*:hips$");
+    static readonly string[] k_LoopWords = { "walk", "run", "jog", "idle", "loop", "sprint", "breath", "swim" };
 
     class Item
     {
@@ -21,18 +23,21 @@ public class FixUnrealAnimationWindow : EditorWindow
         public string info;
         public bool include;
         public int clips;
+        public string skeleton;   // "Unreal" or "Mixamo"
     }
 
     DefaultAsset m_Folder;
     bool m_Subfolders = true;
     bool m_IncludeModels;
     bool m_BakeRotation = true, m_BakeY = true, m_BakeXZ;
+    bool m_LoopCycles = true;
+    bool m_ShowHelp;
     List<Item> m_Items = new List<Item>();
     Dictionary<string, ModelImporterAnimationType> m_Undo = new Dictionary<string, ModelImporterAnimationType>();
     Vector2 m_Scroll;
     string m_Report;
 
-    [MenuItem("Tools/Animation/Fix Unreal Animation", false, 1002)]
+    [MenuItem("Tools/Animation/Fix Animations", false, 1002)]
     static void OpenWindow() => Open(Selection.objects.Where(o =>
     {
         // Models or folders selected in the Project window are loaded straight away.
@@ -42,24 +47,35 @@ public class FixUnrealAnimationWindow : EditorWindow
 
     static void Open(Object[] selection)
     {
-        var w = GetWindow<FixUnrealAnimationWindow>("Fix Unreal Animation");
+        var w = GetWindow<FixUnrealAnimationWindow>("Fix Animations");
         w.minSize = new Vector2(420, 360);
         if (selection != null && selection.Length > 0) w.LoadSelection(selection);
     }
 
+    void OnEnable() => titleContent = new GUIContent("Fix Animations");
     void OnSelectionChange() => Repaint();
 
     // ------------------------------------------------------------------ UI
 
     void OnGUI()
     {
-        GUILayout.Label("Fix Unreal Animation", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
-        EditorGUILayout.LabelField("Unreal-skeleton clips (pelvis, spine_01 …) become Humanoid, so they play on any Humanoid character.", EditorStyles.wordWrappedMiniLabel);
+        GUILayout.Label("Fix Animations", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
+        EditorGUILayout.LabelField("Unreal (pelvis, spine_01 …) and Mixamo (mixamorig:Hips …) clips become Humanoid, so they play on any Humanoid character.", EditorStyles.wordWrappedMiniLabel);
         GUILayout.Space(4);
+
+        // Drop the clip (or its FBX) that doesn't play: it is checked straight away.
+        var drop = EditorGUILayout.ObjectField(new GUIContent("Drop a clip", "Drag the animation clip that doesn't play (from the Project window, the Animation Browser or the Timeline), or its FBX file. It is checked straight away."), null, typeof(Object), false);
+        if (drop is UnityEngine.Timeline.AnimationPlayableAsset tl) drop = tl.clip;          // a clip dragged from the Timeline
+        if (drop is UnityEngine.Timeline.TimelineClip) drop = null;
+        if (drop != null)
+        {
+            LoadSelection(new[] { drop });
+            if (m_Items.Count == 0) m_Report = "'" + drop.name + "' is not from an FBX/model file, so there is no rig to fix.";
+        }
 
         using (new EditorGUILayout.HorizontalScope())
         {
-            m_Folder = (DefaultAsset)EditorGUILayout.ObjectField(new GUIContent("Folder", "Drag a folder to check all the animation files in it."), m_Folder, typeof(DefaultAsset), false);
+            m_Folder = (DefaultAsset)EditorGUILayout.ObjectField(new GUIContent("Select a folder", "Drag a folder to check all the animation files in it."), m_Folder, typeof(DefaultAsset), false);
             if (m_Folder != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(m_Folder))) m_Folder = null;
             using (new EditorGUI.DisabledScope(m_Folder == null))
                 if (GUILayout.Button("Scan folder", GUILayout.Width(90))) ScanFolder();
@@ -74,12 +90,25 @@ public class FixUnrealAnimationWindow : EditorWindow
 
         GUILayout.Space(4);
         EditorGUILayout.LabelField(new GUIContent("Root motion (Bake Into Pose)", "Baked = the character stays where the Timeline / Animator puts it instead of being moved by the clip."), EditorStyles.boldLabel);
+        m_ShowHelp = EditorGUILayout.Foldout(m_ShowHelp, "What is root motion?", true);
+        if (m_ShowHelp)
+            EditorGUILayout.HelpBox(
+                "Root motion is the movement of the whole character built into a clip: a walk that moves it forward, a turn that rotates it. " +
+                "Baked (ticked) = that movement stays inside the pose, and the character stays where the Timeline, the Walk Path or the Animator puts it.\n\n" +
+                "• Rotation (usually on): the clip can't turn the character. Untick it for turns that should really rotate it.\n" +
+                "• Height (usually on): the character can't sink or float. Untick it for jumps, climbing or sitting down.\n" +
+                "• Position (usually off): walks on the spot. Tick it when something else moves the character (e.g. the Walk Path), so the clip and the path don't both push it forward.\n\n" +
+                "Position and Loop work together, they are not opposites: Position decides where the character goes (on the spot or carried forward), Loop decides how long it moves (repeats or plays once). " +
+                "With the Walk Path, tick both: the clip walks on the spot, the path moves the character, and the loop keeps the legs moving for the whole walk.\n\n" +
+                "Fix: re-imports the ticked files below as Humanoid with these options. Undo last fix: puts them back.", MessageType.None);
         using (new EditorGUILayout.HorizontalScope())
         {
-            m_BakeRotation = EditorGUILayout.ToggleLeft(new GUIContent("Rotation", "The clip doesn't turn the character."), m_BakeRotation, GUILayout.Width(80));
-            m_BakeY = EditorGUILayout.ToggleLeft(new GUIContent("Height (Y)", "The character doesn't sink or float."), m_BakeY, GUILayout.Width(90));
-            m_BakeXZ = EditorGUILayout.ToggleLeft(new GUIContent("Position (XZ)", "The character stays in place (e.g. walking on the spot)."), m_BakeXZ);
+            m_BakeRotation = EditorGUILayout.ToggleLeft(new GUIContent("Rotation", "Ticked: the clip can't turn the character (it keeps facing the way you set it). Untick for turn animations."), m_BakeRotation, GUILayout.Width(80));
+            m_BakeY = EditorGUILayout.ToggleLeft(new GUIContent("Height (Y)", "Ticked: the character can't sink into the floor or float. Untick for jumps, climbing or sitting down."), m_BakeY, GUILayout.Width(90));
+            m_BakeXZ = EditorGUILayout.ToggleLeft(new GUIContent("Position (XZ)", "Ticked: walks on the spot. Tick it when something else moves the character, like the Walk Path."), m_BakeXZ);
         }
+        m_LoopCycles = EditorGUILayout.ToggleLeft(new GUIContent("Loop walk, run and idle clips",
+            "Clips whose name contains walk, run, jog, idle, loop, sprint, breath or swim get Loop Time, so they repeat when stretched on the Timeline instead of freezing after one cycle. Other clips are left as they are."), m_LoopCycles);
 
         GUILayout.Space(4);
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll, GUILayout.ExpandHeight(true));
@@ -96,7 +125,7 @@ public class FixUnrealAnimationWindow : EditorWindow
                 GUILayout.Label(it.state == State.NeedsFix ? "●" : it.state == State.Humanoid ? "✔" : "–", GUILayout.Width(14));
                 GUI.color = c;
                 GUILayout.Label(new GUIContent(System.IO.Path.GetFileName(it.path), it.path), GUILayout.MinWidth(120));
-                GUILayout.Label(it.info, EditorStyles.miniLabel, GUILayout.Width(170));
+                GUILayout.Label(new GUIContent(it.info, it.info), EditorStyles.miniLabel, GUILayout.Width(200));
                 if (GUILayout.Button("Select", GUILayout.Width(50))) { var o = AssetDatabase.LoadMainAssetAtPath(it.path); Selection.activeObject = o; EditorGUIUtility.PingObject(o); }
             }
         }
@@ -152,17 +181,18 @@ public class FixUnrealAnimationWindow : EditorWindow
         int clips = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Count(c => !c.name.StartsWith("__preview__"));
         var names = root != null ? new HashSet<string>(root.GetComponentsInChildren<Transform>(true).Select(t => t.name.ToLowerInvariant())) : new HashSet<string>();
         bool unreal = names.Contains("pelvis") && names.Contains("spine_01") && (names.Contains("thigh_l") || names.Contains("thigh_r"));
+        bool mixamo = !unreal && names.Any(n => k_Mixamo.IsMatch(n));
         bool hasMesh = root != null && root.GetComponentInChildren<SkinnedMeshRenderer>(true) != null;
-        var it = new Item { path = path, clips = clips, include = true };
-        if (!unreal) { it.state = State.NotUnreal; it.info = "not an Unreal skeleton"; }
+        var it = new Item { path = path, clips = clips, include = true, skeleton = unreal ? "Unreal" : mixamo ? "Mixamo" : null };
+        if (!unreal && !mixamo) { it.state = State.NotSupported; it.info = "not an Unreal or Mixamo skeleton"; }
         else if (imp.animationType == ModelImporterAnimationType.Human)
         {
             var av = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
-            it.state = State.Humanoid; it.info = "Humanoid" + (av != null && !av.isValid ? " (avatar invalid!)" : "") + " · " + clips + " clip" + (clips == 1 ? "" : "s");
+            it.state = State.Humanoid; it.info = it.skeleton + " · Humanoid" + (av != null && !av.isValid ? " (avatar invalid!)" : "") + " · " + clips + " clip" + (clips == 1 ? "" : "s");
         }
-        else if (hasMesh) { it.state = State.CharacterModel; it.info = imp.animationType + " character model"; }
-        else if (clips == 0) { it.state = State.NotUnreal; it.info = "no animation"; }
-        else { it.state = State.NeedsFix; it.info = imp.animationType + " → Humanoid · " + clips + " clip" + (clips == 1 ? "" : "s"); }
+        else if (hasMesh) { it.state = State.CharacterModel; it.info = it.skeleton + " · " + imp.animationType + " character model"; }
+        else if (clips == 0) { it.state = State.NotSupported; it.info = it.skeleton + " · no animation"; }
+        else { it.state = State.NeedsFix; it.info = it.skeleton + " · " + imp.animationType + " → Humanoid · " + clips + " clip" + (clips == 1 ? "" : "s"); }
         return it;
     }
 
@@ -180,17 +210,19 @@ public class FixUnrealAnimationWindow : EditorWindow
             for (int k = 0; k < targets.Count; k++)
             {
                 var it = targets[k];
-                EditorUtility.DisplayProgressBar("Fix Unreal Animation", System.IO.Path.GetFileName(it.path), (float)k / targets.Count);
+                EditorUtility.DisplayProgressBar("Fix Animations", System.IO.Path.GetFileName(it.path), (float)k / targets.Count);
                 var imp = (ModelImporter)AssetImporter.GetAtPath(it.path);
                 m_Undo[it.path] = imp.animationType;
                 imp.animationType = ModelImporterAnimationType.Human;
-                imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;   // Unity maps Unreal bone names by itself
+                imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;   // Unity maps Unreal and Mixamo bone names by itself
                 var clips = imp.clipAnimations.Length > 0 ? imp.clipAnimations : imp.defaultClipAnimations;
                 foreach (var c in clips)
                 {
                     c.lockRootRotation = m_BakeRotation; c.keepOriginalOrientation = true;
                     c.lockRootHeightY = m_BakeY; c.keepOriginalPositionY = true;
                     c.lockRootPositionXZ = m_BakeXZ; c.keepOriginalPositionXZ = true;
+                    string n = (c.name + " " + System.IO.Path.GetFileNameWithoutExtension(it.path)).ToLowerInvariant();
+                    if (m_LoopCycles && k_LoopWords.Any(n.Contains)) c.loopTime = true;
                 }
                 imp.clipAnimations = clips;
                 imp.SaveAndReimport();
@@ -210,7 +242,7 @@ public class FixUnrealAnimationWindow : EditorWindow
         }
         m_Report = "Fixed " + ok + " of " + targets.Count + " file(s): now Humanoid." +
                    (problems.Count > 0 ? "\nCould not make a valid Humanoid avatar for: " + string.Join(", ", problems) + ". Open its Rig tab › Configure… to check the bones." : "");
-        Debug.Log("[Fix Unreal Animation] " + m_Report);
+        Debug.Log("[Fix Animations] " + m_Report);
         Build(m_Items.Select(i => i.path).ToList());
         m_Report = "Fixed " + ok + " of " + targets.Count + " file(s)." + (problems.Count > 0 ? " Problems: " + string.Join(", ", problems) : "");
     }

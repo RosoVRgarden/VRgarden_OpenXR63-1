@@ -3,8 +3,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Playables;
-using UnityEngine.Splines;
-using UnityEngine.Timeline;
 
 /// <summary>
 /// Tools › Animation › Timeline Trigger Zone.
@@ -20,9 +18,6 @@ public class TimelineTriggerWindow : EditorWindow
     int m_Loops = 1;
     bool m_PlayAgain = true, m_Hidden;
     TimelineTrigger.EndAction m_End = TimelineTrigger.EndAction.HideCharacters;
-    SplineContainer m_Path;
-    Transform m_Walker;
-    float m_Speed;
     string m_Message = "";
     Vector2 m_Scroll;
 
@@ -48,7 +43,6 @@ public class TimelineTriggerWindow : EditorWindow
             m_Collider = go.GetComponent<Collider>();
             m_Timeline = t.timeline;
             m_Loops = t.loops; m_PlayAgain = t.playAgain; m_Hidden = t.hiddenUntilTriggered; m_End = t.atTheEnd;
-            m_Path = t.path; m_Walker = t.walker; m_Speed = t.walkSpeed;
             return;
         }
         var d = go.GetComponent<PlayableDirector>();
@@ -85,8 +79,6 @@ public class TimelineTriggerWindow : EditorWindow
         m_Hidden = EditorGUILayout.ToggleLeft(new GUIContent("Hidden until triggered", "The characters appear when the player walks in. Off: they wait, frozen in their first pose."), m_Hidden);
         m_PlayAgain = EditorGUILayout.ToggleLeft(new GUIContent("Play again when the player comes back", "Off: plays only the first time."), m_PlayAgain);
 
-        DrawPath();
-
         EditorGUILayout.Space(6);
         bool existing = m_Collider != null && m_Collider.GetComponent<TimelineTrigger>() != null;
         using (new EditorGUI.DisabledScope(m_Timeline == null || m_Collider == null))
@@ -106,96 +98,6 @@ public class TimelineTriggerWindow : EditorWindow
                 if (GUILayout.Button("Select", GUILayout.Width(60))) { Selection.activeGameObject = t.gameObject; EditorGUIUtility.PingObject(t.gameObject); }
             }
         EditorGUILayout.EndScrollView();
-    }
-
-    // ------------------------------------------------------------------ path
-
-    void DrawPath()
-    {
-        EditorGUILayout.Space(6);
-        GUILayout.Label(new GUIContent("Path (optional)", "The character walks along a spline while the Timeline plays."), EditorStyles.boldLabel);
-        using (new EditorGUILayout.HorizontalScope())
-        {
-            m_Path = (SplineContainer)EditorGUILayout.ObjectField(new GUIContent("Spline", "A Spline object in the scene (GameObject › Spline). Empty: the character stays in place."), m_Path, typeof(SplineContainer), true);
-            SelectButton(m_Path);
-        }
-        if (m_Path == null)
-        {
-            using (new EditorGUI.DisabledScope(m_Timeline == null))
-                if (GUILayout.Button(new GUIContent("Create a path", "A straight 4 m spline starting at the character. Select it and use the Spline tool (Scene view toolbar) to add and move points.")))
-                    CreatePath();
-            return;
-        }
-        m_Walker = (Transform)EditorGUILayout.ObjectField(new GUIContent("Character", "The object moved along the path. Empty: the first character the Timeline animates."), m_Walker, typeof(Transform), true);
-        using (new EditorGUILayout.HorizontalScope())
-        {
-            m_Speed = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Walk speed (m/s)", "Match the walking animation so the feet don't slide: the Timeline repeats until the end of the path (Loops not used; 0 loops = keep walking).\n0 = the walk is spread over the whole playback."), m_Speed));
-            using (new EditorGUI.DisabledScope(m_Timeline == null))
-                if (GUILayout.Button(new GUIContent("From clip", "Reads the speed of the walk in the Timeline's first animation clip."), GUILayout.Width(70))) SpeedFromClip();
-        }
-
-        // What it will do
-        float length = m_Path.CalculateLength();
-        double dur = m_Timeline != null ? m_Timeline.duration : 0;
-        string info = "Path " + length.ToString("0.0") + " m";
-        if (dur <= 0) info += " · the Timeline is empty.";
-        else if (m_Speed > 0)
-            info += " at " + m_Speed.ToString("0.##") + " m/s = " + (length / m_Speed).ToString("0.0") + " s, about " + Mathf.Max(1, Mathf.CeilToInt((float)(length / m_Speed / dur))) + " × the " + dur.ToString("0.0") + " s Timeline." + (m_Loops == 0 ? " Keeps walking (Loops 0)." : "");
-        else
-        {
-            double total = dur * Mathf.Max(1, m_Loops);
-            info += " over " + total.ToString("0.0") + " s = " + (length / total).ToString("0.00") + " m/s" + (m_Loops == 0 ? " (once per loop)" : "") + ".";
-        }
-        EditorGUILayout.LabelField(info, EditorStyles.wordWrappedMiniLabel);
-    }
-
-    AnimationClip FirstClip()
-    {
-        var ta = m_Timeline != null ? m_Timeline.playableAsset as TimelineAsset : null;
-        if (ta == null) return null;
-        foreach (var track in ta.GetOutputTracks().OfType<AnimationTrack>())
-            foreach (var c in track.GetClips())
-                if (c.animationClip != null) return c.animationClip;
-        return null;
-    }
-
-    void SpeedFromClip()
-    {
-        var clip = FirstClip();
-        if (clip == null) { m_Message = "No animation clip on the Timeline."; return; }
-        var v = clip.averageSpeed;
-        float speed = new Vector2(v.x, v.z).magnitude;
-        if (speed < 0.05f)
-        {
-            m_Message = "'" + clip.name + "' walks on the spot (no forward motion in the clip): set the speed by eye, about 1 m/s for a walk, 3 m/s for a run.";
-            return;
-        }
-        m_Speed = Mathf.Round(speed * 100f) / 100f;
-        m_Message = "'" + clip.name + "' moves at " + m_Speed + " m/s.";
-    }
-
-    void CreatePath()
-    {
-        Transform start = m_Walker;
-        if (start == null)
-        {
-            var ta = m_Timeline.playableAsset as TimelineAsset;
-            if (ta != null)
-                foreach (var track in ta.GetOutputTracks().OfType<AnimationTrack>())
-                    if (m_Timeline.GetGenericBinding(track) is Animator a) { start = a.transform; break; }
-        }
-        if (start == null) start = m_Timeline.transform;
-        var go = new GameObject("Path - " + m_Timeline.name);
-        go.transform.position = start.position;
-        var container = go.AddComponent<SplineContainer>();
-        var fwd = Vector3.ProjectOnPlane(start.forward, Vector3.up).normalized;
-        if (fwd == Vector3.zero) fwd = Vector3.forward;
-        container.Spline = new Spline(new[] { new BezierKnot(Vector3.zero), new BezierKnot(fwd * 2f), new BezierKnot(fwd * 4f) }, false);
-        container.Spline.SetTangentMode(TangentMode.AutoSmooth);
-        Undo.RegisterCreatedObjectUndo(go, "Create path");
-        m_Path = container;
-        Selection.activeGameObject = go;
-        m_Message = "Path created. With it selected, use the Spline tool in the Scene view toolbar to move points or add new ones, then press " + (m_Collider != null && m_Collider.GetComponent<TimelineTrigger>() != null ? "Update" : "Set up") + " trigger.";
     }
 
     static void SelectButton(Object o)
@@ -244,9 +146,6 @@ public class TimelineTriggerWindow : EditorWindow
         t.playAgain = m_PlayAgain;
         t.hiddenUntilTriggered = m_Hidden;
         t.atTheEnd = m_End;
-        t.path = m_Path;
-        t.walker = m_Walker;
-        t.walkSpeed = m_Speed;
         m_Collider.isTrigger = true;
         m_Timeline.playOnAwake = false;
         EditorUtility.SetDirty(t);

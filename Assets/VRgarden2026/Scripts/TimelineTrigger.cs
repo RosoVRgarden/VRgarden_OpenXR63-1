@@ -2,15 +2,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.Timeline;
-using UnityEngine.Splines;
-using Unity.Mathematics;
 
 /// <summary>
 /// Plays a Timeline when the player (tagged "Player") walks into this trigger collider.
 /// Saves resources: until it plays, and after it ends, the characters' Animators are switched off
 /// (or the characters are hidden), so they cost nothing while nobody is watching.
-/// Optional path: the character walks along a spline while the Timeline plays, either spread over the
-/// whole playback, or at a walk speed (then the Timeline repeats until the end of the path).
+/// To make a character walk along a path while it plays, add a Walk Path (Tools › Animation › Walk Path).
 /// Set it up with Tools › Animation › Timeline Trigger Zone, or add it to any object with a collider.
 /// </summary>
 [RequireComponent(typeof(Collider))]
@@ -31,23 +28,18 @@ public class TimelineTrigger : MonoBehaviour
     [Tooltip("What happens when the last loop ends.\nHide characters: lightest, nothing is drawn or animated.\nKeep last pose / Back to first pose: the characters stay visible but frozen (no animation cost).")]
     public EndAction atTheEnd = EndAction.HideCharacters;
 
-    [Header("Path (optional)")]
-    [Tooltip("A spline the character walks along while the Timeline plays.")]
-    public SplineContainer path;
-    [Tooltip("The object moved along the path. Empty: the first character the Timeline animates.")]
-    public Transform walker;
-    [Tooltip("Walk speed in metres per second, to match the walking animation (no sliding feet): the Timeline repeats until the end of the path, Loops is not used (0 = keep walking round).\n0 = the walk is spread over the whole playback (all loops).")]
-    [Min(0)] public float walkSpeed;
+    /// <summary>Set by another script (e.g. a Walk Path) that needs the Timeline to repeat until it calls Finish().</summary>
+    [System.NonSerialized] public bool repeatUntilFinished;
+    public event System.Action started, finished;
+    public bool isPlaying => m_Playing;
+    /// <summary>Loops already played in this playback.</summary>
+    public int loopsDone => loops == 0 ? 0 : loops - m_LoopsLeft;
 
     readonly List<Animator> m_Animators = new List<Animator>();
     readonly List<Renderer> m_Renderers = new List<Renderer>();      // what gets hidden
     int m_LoopsLeft;
-    bool m_Playing, m_Played, m_PathDone;
-    float m_Elapsed, m_PathLength, m_LocalLength, m_Distance;
-
-    bool HasPath => path != null && Walker != null && m_PathLength > 0.01f;
-    bool BySpeed => walkSpeed > 0f;
-    Transform Walker => walker != null ? walker : m_Animators.Count > 0 && m_Animators[0] != null ? m_Animators[0].transform : null;
+    bool m_Playing, m_Played, m_Finishing;
+    EndAction? m_EndOverride;
 
     void Reset() => GetComponent<Collider>().isTrigger = true;
 
@@ -66,11 +58,6 @@ public class TimelineTrigger : MonoBehaviour
         timeline.extrapolationMode = DirectorWrapMode.None;            // stops at the end, so loops can be counted
         timeline.stopped += OnStopped;
         FindCharacters();
-        if (path != null && path.Spline != null)
-        {
-            m_PathLength = path.CalculateLength();       // world metres
-            m_LocalLength = path.Spline.GetLength();     // the spline's own units
-        }
     }
 
     void Start()
@@ -79,7 +66,6 @@ public class TimelineTrigger : MonoBehaviour
         timeline.Stop();
         if (hiddenUntilTriggered) SetVisible(false);
         else Freeze(0);   // show the first pose, then stop animating
-        PlaceOnPath(0);
     }
 
     void OnDestroy() { if (timeline != null) timeline.stopped -= OnStopped; }
@@ -112,68 +98,45 @@ public class TimelineTrigger : MonoBehaviour
         m_Playing = true;
         m_Played = true;
         m_LoopsLeft = loops;
-        m_PathDone = false;
-        m_Elapsed = 0;
         SetVisible(true);
         foreach (var a in m_Animators) if (a != null) a.enabled = true;
         timeline.time = 0;
         timeline.Play();
+        started?.Invoke();
+    }
+
+    /// <summary>Ends the playback now, with the 'At the end' action.</summary>
+    public void Finish()
+    {
+        if (!m_Playing) return;
+        m_Finishing = true;
+        timeline.Stop();   // → OnStopped
+    }
+
+    /// <summary>Ends the playback now with this end action instead (e.g. back to the first pose after a bump).</summary>
+    public void Finish(EndAction how)
+    {
+        if (!m_Playing) return;
+        m_EndOverride = how;
+        Finish();
     }
 
     void OnStopped(PlayableDirector d)
     {
         if (!m_Playing) return;
-        // With a walk speed the Timeline repeats until the walk is over; otherwise it counts the loops.
-        bool again = !m_PathDone && (HasPath && BySpeed || loops == 0 || --m_LoopsLeft > 0);
+        bool again = !m_Finishing && (repeatUntilFinished || loops == 0 || --m_LoopsLeft > 0);
         if (again) { timeline.time = 0; timeline.Play(); return; }
         m_Playing = false;
-        switch (atTheEnd)
+        m_Finishing = false;
+        var end = m_EndOverride ?? atTheEnd;
+        m_EndOverride = null;
+        switch (end)
         {
             case EndAction.HideCharacters: SetVisible(false); break;
-            case EndAction.KeepLastPose: Freeze(timeline.duration); PlaceOnPath(m_Distance); break;
-            case EndAction.BackToFirstPose: Freeze(0); PlaceOnPath(0); break;
+            case EndAction.KeepLastPose: Freeze(timeline.duration); break;
+            case EndAction.BackToFirstPose: Freeze(0); break;
         }
-    }
-
-    // After the animation has been applied, put the character on the path (this replaces any root motion).
-    void LateUpdate()
-    {
-        if (!m_Playing || !HasPath || timeline.duration <= 0) return;
-        if (BySpeed)
-        {
-            m_Elapsed += Time.deltaTime;
-            m_Distance = walkSpeed * m_Elapsed;
-            if (m_Distance >= m_PathLength && loops != 0)
-            {
-                m_Distance = m_PathLength;
-                PlaceOnPath(m_Distance);
-                m_PathDone = true;
-                timeline.Stop();           // ends the playback (OnStopped)
-                return;
-            }
-            if (loops == 0) m_Distance = Mathf.Repeat(m_Distance, m_PathLength);   // keep walking: start again
-        }
-        else
-        {
-            // Spread over the playback: loops played so far + how far into this one.
-            float part = (float)(timeline.time / timeline.duration);
-            int total = Mathf.Max(1, loops);
-            int done = loops == 0 ? 0 : loops - m_LoopsLeft;
-            m_Distance = (done + part) / total * m_PathLength;
-        }
-        PlaceOnPath(m_Distance);
-    }
-
-    void PlaceOnPath(float distance)
-    {
-        if (!HasPath) return;
-        float d = path.Spline.Closed ? Mathf.Repeat(distance, m_PathLength) : Mathf.Clamp(distance, 0f, m_PathLength);
-        float t = path.Spline.ConvertIndexUnit(d * m_LocalLength / m_PathLength, PathIndexUnit.Distance, PathIndexUnit.Normalized);
-        path.Evaluate(t, out float3 pos, out float3 tangent, out float3 up);
-        var w = Walker;
-        w.position = pos;
-        var forward = Vector3.ProjectOnPlane(tangent, Vector3.up);
-        if (forward.sqrMagnitude > 1e-6f) w.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
+        finished?.Invoke();
     }
 
     // Poses the characters at this time, then switches their Animators off: the pose stays, the cost goes.
@@ -198,14 +161,61 @@ public class TimelineTrigger : MonoBehaviour
         return rb != null && rb.CompareTag(playerTag);
     }
 
+    // ------------------------------------------------------------------ Scene view look
+    // Visible while you work in the Scene view (click it to select and move it), see-through so it reads
+    // as a special object, and hidden as soon as you press Play. Nothing is ever drawn in the headset.
+
+    static readonly Color k_Fill = new Color(0.1f, 0.75f, 1f, 0.18f);
+    static readonly Color k_Edge = new Color(0.1f, 0.75f, 1f, 0.9f);
+
     void OnDrawGizmos()
     {
-        var box = GetComponent<BoxCollider>();
-        if (box == null) return;
-        Gizmos.matrix = transform.localToWorldMatrix;
-        Gizmos.color = m_Playing ? new Color(0.2f, 1f, 0.3f, 0.25f) : new Color(1f, 0.6f, 0.1f, 0.2f);
-        Gizmos.DrawCube(box.center, box.size);
-        Gizmos.color = new Color(Gizmos.color.r, Gizmos.color.g, Gizmos.color.b, 0.9f);
-        Gizmos.DrawWireCube(box.center, box.size);
+        if (Application.isPlaying) return;
+        var col = GetComponent<Collider>();
+        if (col == null || !col.enabled) return;
+        DrawShape(col, k_Fill, k_Edge);
+#if UNITY_EDITOR
+        var top = col.bounds.center + Vector3.up * col.bounds.extents.y;
+        UnityEditor.Handles.Label(top, "▶ " + (timeline != null ? timeline.name : "no Timeline"));
+#endif
+    }
+
+    void OnDrawGizmosSelected()
+    {
+        if (Application.isPlaying) return;
+        var col = GetComponent<Collider>();
+        if (col == null) return;
+        DrawShape(col, new Color(1f, 0.75f, 0.1f, 0.22f), new Color(1f, 0.75f, 0.1f, 1f));   // brighter when selected
+    }
+
+    static void DrawShape(Collider col, Color fill, Color edge)
+    {
+        var t = col.transform;
+        switch (col)
+        {
+            case BoxCollider b:
+                Gizmos.matrix = t.localToWorldMatrix;
+                Gizmos.color = fill; Gizmos.DrawCube(b.center, b.size);
+                Gizmos.color = edge; Gizmos.DrawWireCube(b.center, b.size);
+                break;
+            case SphereCollider sp:
+            {
+                float r = sp.radius * Mathf.Max(Mathf.Abs(t.lossyScale.x), Mathf.Abs(t.lossyScale.y), Mathf.Abs(t.lossyScale.z));
+                Vector3 c = t.TransformPoint(sp.center);
+                Gizmos.matrix = Matrix4x4.identity;
+                Gizmos.color = fill; Gizmos.DrawSphere(c, r);
+                Gizmos.color = edge; Gizmos.DrawWireSphere(c, r);
+                break;
+            }
+            default:   // capsule, mesh…: its bounds
+            {
+                var bounds = col.bounds;
+                Gizmos.matrix = Matrix4x4.identity;
+                Gizmos.color = fill; Gizmos.DrawCube(bounds.center, bounds.size);
+                Gizmos.color = edge; Gizmos.DrawWireCube(bounds.center, bounds.size);
+                break;
+            }
+        }
+        Gizmos.matrix = Matrix4x4.identity;
     }
 }

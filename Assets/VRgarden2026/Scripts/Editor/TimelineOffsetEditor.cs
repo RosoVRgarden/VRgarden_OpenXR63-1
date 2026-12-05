@@ -25,6 +25,8 @@ public class TimelineOffsetEditor : EditorWindow
     Vector3 m_TargetWorld;                // shown and editable in the window
     bool m_HasTarget;                     // a position was applied (Shift+click or typed): new clips can get it too
     bool m_AutoApplyNew = true;           // give that offset to clips dropped on the character's track
+    const string k_PrefMarkers = "VRgarden.ClipOffset.ShowMarkers";
+    bool m_ShowMarkers;                   // clip starts and names in the Scene view (always shown while SHIFT is held)
     HashSet<TimelineClip> m_KnownClips;
     TimelineAsset m_KnownTimeline;
     double m_NextWatch;
@@ -41,6 +43,7 @@ public class TimelineOffsetEditor : EditorWindow
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).
     void OnEnable()
     {
+        m_ShowMarkers = EditorPrefs.GetBool(k_PrefMarkers, false);
         EditorApplication.update -= WatchNewClips;
         EditorApplication.update += WatchNewClips;
         SceneView.duringSceneGui += OnSceneGUI;
@@ -189,6 +192,9 @@ public class TimelineOffsetEditor : EditorWindow
         EditorGUILayout.Space();
         EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).", MessageType.Info);
 
+        EditorGUI.BeginChangeCheck();
+        m_ShowMarkers = EditorGUILayout.ToggleLeft(new GUIContent("Show clip starts in the Scene view", "A circle and the clip name where each clip starts. Off: they only show while you hold SHIFT."), m_ShowMarkers);
+        if (EditorGUI.EndChangeCheck()) { EditorPrefs.SetBool(k_PrefMarkers, m_ShowMarkers); SceneView.RepaintAll(); }
         m_SetFacing = EditorGUILayout.ToggleLeft("Also set facing direction", m_SetFacing);
         if (m_SetFacing)
             m_FacingY = EditorGUILayout.Slider("Facing (Y angle)", m_FacingY, 0f, 360f);
@@ -223,12 +229,13 @@ public class TimelineOffsetEditor : EditorWindow
         {
             Vector3? before = m_Preview;
             m_Preview = e.shift ? RaycastIgnoringCharacter(e.mousePosition) : null;
-            if (before != m_Preview) sceneView.Repaint();
+            if (before != m_Preview || e.keyCode == KeyCode.LeftShift || e.keyCode == KeyCode.RightShift) sceneView.Repaint();
         }
 
         if (e.type == EventType.Repaint)
         {
-            // Current clip starts (the ones that will move in orange).
+            // Current clip starts (the ones that will move in orange): when switched on, or while SHIFT is held.
+            if (m_ShowMarkers || e.shift)
             foreach (var c in CharacterClips())
             {
                 bool sel = m_ApplyToAllClips || c.clip == m_SelectedClip;
