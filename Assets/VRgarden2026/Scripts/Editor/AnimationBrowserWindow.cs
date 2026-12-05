@@ -21,12 +21,26 @@ public class AnimationBrowserWindow : EditorWindow
     const string k_PrefGroup = "VRgarden.AnimationBrowser.GroupByFolder";
     static readonly string[] k_GroupModes = { "Controllers", "Folders" };
 
+    // Only names and numbers are kept, not the clips themselves: hundreds of clips held in memory
+    // slow the whole editor down. A clip is loaded when it is dragged or double-clicked.
+    class ClipInfo
+    {
+        public string path, name;
+        public float length, frameRate;
+        public bool loop, human;
+    }
+
+    static ClipInfo Info(AnimationClip c) => new ClipInfo { path = AssetDatabase.GetAssetPath(c), name = c.name, length = c.length, frameRate = c.frameRate, loop = c.isLooping, human = c.isHumanMotion };
+
+    static AnimationClip Load(ClipInfo i) =>
+        AssetDatabase.LoadAllAssetsAtPath(i.path).OfType<AnimationClip>().FirstOrDefault(c => c.name == i.name);
+
     class ControllerEntry
     {
-        public RuntimeAnimatorController controller;   // null for a clip group (FBX file or folder)
+        public bool controller;                         // false for a clip group (FBX file or folder)
         public bool isFolder;                         // folder group: path is the folder
         public string name, path;
-        public AnimationClip[] clips;
+        public ClipInfo[] clips;
         public bool open;
     }
 
@@ -37,7 +51,7 @@ public class AnimationBrowserWindow : EditorWindow
     Vector2 m_Scroll;
     string m_Status = "";
 
-    Object[] m_DragObjects;
+    ClipInfo[] m_DragClips;
     string m_DragTitle;
     Vector2 m_DragStart;
 
@@ -125,40 +139,44 @@ public class AnimationBrowserWindow : EditorWindow
         HandleDragOut();
     }
 
-    void DrawControllerRow(ControllerEntry e, AnimationClip[] clips, ref bool open)
+    void DrawControllerRow(ControllerEntry e, ClipInfo[] clips, ref bool open)
     {
         var rect = EditorGUILayout.GetControlRect(false, 22);
         EditorGUI.DrawRect(rect, new Color(0.5f, 0.5f, 0.5f, 0.12f));
         var fold = new Rect(rect.x + 2, rect.y + 3, 14, 16);
         open = EditorGUI.Foldout(fold, open, GUIContent.none, true);
         var label = new Rect(fold.xMax + 2, rect.y + 2, rect.xMax - fold.xMax - 4, 18);
-        var file = e.controller == null ? AssetDatabase.LoadMainAssetAtPath(e.path) : null;   // the FBX (or folder) a clip group comes from
-        var icon = e.controller != null ? EditorGUIUtility.ObjectContent(e.controller, typeof(RuntimeAnimatorController)).image
-                 : e.isFolder ? EditorGUIUtility.IconContent("Folder Icon").image
-                 : file != null ? AssetPreview.GetMiniThumbnail(file) : EditorGUIUtility.IconContent("AnimationClip Icon").image;
+        var icon = e.isFolder ? EditorGUIUtility.IconContent("Folder Icon").image
+                 : e.path.Contains("#") ? EditorGUIUtility.IconContent("AnimationClip Icon").image
+                 : AssetDatabase.GetCachedIcon(e.path);   // no loading
         string name = e.isFolder ? e.name : Display(e.name);
         GUI.Label(label, new GUIContent(" " + name + "  (" + clips.Length + ")", icon, e.path + "\nDrag: drops all its clips onto the Timeline. Double-click: show in the Project window."), EditorStyles.boldLabel);
-        DragSource(label, clips.Cast<Object>().ToArray(), name);
-        PingOnDoubleClick(label, e.controller != null ? (Object)e.controller : file);
+        DragSource(label, clips, name);
+        PingOnDoubleClick(label, e.path.Contains("#") ? null : e.path, null);
     }
 
-    void DrawClipRow(AnimationClip clip)
+    void DrawClipRow(ClipInfo clip)
     {
         var rect = EditorGUILayout.GetControlRect(false, 20);
         var info = new Rect(rect.xMax - 70, rect.y + 1, 68, 18);
         var label = new Rect(rect.x + 22, rect.y + 1, info.x - rect.x - 26, 18);
-        string tip = AssetDatabase.GetAssetPath(clip) + " (" + clip.name + ")\n" + clip.length.ToString("0.00") + " s, " + clip.frameRate + " fps" +
-                     (clip.isHumanMotion ? ", humanoid" : "") + (clip.isLooping ? ", loops" : "") + "\nDrag onto a Timeline Animation track. Double-click: show in the Project window.";
+        string tip = clip.path + " (" + clip.name + ")\n" + clip.length.ToString("0.00") + " s, " + clip.frameRate + " fps" +
+                     (clip.human ? ", humanoid" : "") + (clip.loop ? ", loops" : "") + "\nDrag onto a Timeline Animation track. Double-click: show in the Project window.";
         GUI.Label(label, new GUIContent(Display(clip.name), EditorGUIUtility.IconContent("AnimationClip Icon").image, tip));
-        GUI.Label(info, clip.length.ToString("0.0") + " s" + (clip.isLooping ? " ⟳" : "") + (clip.isHumanMotion ? " H" : ""), EditorStyles.miniLabel);
-        DragSource(label, new Object[] { clip }, Display(clip.name));
-        PingOnDoubleClick(label, clip);
+        GUI.Label(info, clip.length.ToString("0.0") + " s" + (clip.loop ? " ⟳" : "") + (clip.human ? " H" : ""), EditorStyles.miniLabel);
+        DragSource(label, new[] { clip }, Display(clip.name));
+        PingOnDoubleClick(label, clip.path, clip);
     }
 
-    static void PingOnDoubleClick(Rect rect, Object obj)
+    static void PingOnDoubleClick(Rect rect, string path, ClipInfo clip)
     {
         var ev = Event.current;
-        if (obj != null && ev.type == EventType.MouseDown && ev.clickCount == 2 && rect.Contains(ev.mousePosition)) { EditorGUIUtility.PingObject(obj); ev.Use(); }
+        if (path != null && ev.type == EventType.MouseDown && ev.clickCount == 2 && rect.Contains(ev.mousePosition))
+        {
+            Object obj = clip != null ? Load(clip) : AssetDatabase.LoadMainAssetAtPath(path);
+            if (obj != null) EditorGUIUtility.PingObject(obj);
+            ev.Use();
+        }
     }
 
     // Search finds the shown name and the real asset name.
@@ -170,12 +188,12 @@ public class AnimationBrowserWindow : EditorWindow
 
     // ------------------------------------------------------------------ drag to Timeline
 
-    void DragSource(Rect rect, Object[] objects, string title)
+    void DragSource(Rect rect, ClipInfo[] clips, string title)
     {
         var e = Event.current;
-        if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 1 && rect.Contains(e.mousePosition) && objects.Length > 0)
+        if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 1 && rect.Contains(e.mousePosition) && clips.Length > 0)
         {
-            m_DragObjects = objects;
+            m_DragClips = clips;
             m_DragTitle = title;
             m_DragStart = e.mousePosition;
         }
@@ -184,14 +202,15 @@ public class AnimationBrowserWindow : EditorWindow
     void HandleDragOut()
     {
         var e = Event.current;
-        if (e.type == EventType.MouseUp) m_DragObjects = null;
-        if (e.type == EventType.MouseDrag && m_DragObjects != null && (e.mousePosition - m_DragStart).magnitude > 5f)
+        if (e.type == EventType.MouseUp) m_DragClips = null;
+        if (e.type == EventType.MouseDrag && m_DragClips != null && (e.mousePosition - m_DragStart).magnitude > 5f)
         {
+            var objects = m_DragClips.Select(Load).Where(c => c != null).Cast<Object>().ToArray();   // loaded only now
             DragAndDrop.PrepareStartDrag();
-            DragAndDrop.objectReferences = m_DragObjects;
-            DragAndDrop.paths = m_DragObjects.Select(AssetDatabase.GetAssetPath).ToArray();
+            DragAndDrop.objectReferences = objects;
+            DragAndDrop.paths = objects.Select(AssetDatabase.GetAssetPath).ToArray();
             DragAndDrop.StartDrag(m_DragTitle);
-            m_DragObjects = null;
+            m_DragClips = null;
             e.Use();
         }
     }
@@ -221,7 +240,7 @@ public class AnimationBrowserWindow : EditorWindow
             if (c == null) continue;
             var clips = c.animationClips.Where(x => x != null).Distinct().OrderBy(x => Display(x.name)).ToArray();
             foreach (var x in clips) used.Add(x);
-            m_Entries.Add(new ControllerEntry { controller = c, name = c.name, path = p, clips = clips, open = open.Contains(p) });
+            m_Entries.Add(new ControllerEntry { controller = true, name = c.name, path = p, clips = clips.Select(Info).ToArray(), open = open.Contains(p) });
         }
         m_Entries = m_Entries.OrderBy(x => Display(x.name)).ToList();
 
@@ -249,14 +268,15 @@ public class AnimationBrowserWindow : EditorWindow
                 // A file with a single clip is listed under one shared group, so the list doesn't fill with one-line groups.
                 if (kv.Value.Count == 1) continue;
                 looseEntries.Add(new ControllerEntry { name = System.IO.Path.GetFileNameWithoutExtension(kv.Key), path = kv.Key,
-                    clips = kv.Value.OrderBy(x => Display(x.name)).ToArray(), open = open.Contains(kv.Key) });
+                    clips = kv.Value.OrderBy(x => Display(x.name)).Select(Info).ToArray(), open = open.Contains(kv.Key) });
             }
-            var singles = byFile.Where(kv => kv.Value.Count == 1).Select(kv => kv.Value[0]).OrderBy(x => Display(x.name)).ToArray();
+            var singles = byFile.Where(kv => kv.Value.Count == 1).Select(kv => kv.Value[0]).OrderBy(x => Display(x.name)).Select(Info).ToArray();
             if (singles.Length > 0)
                 looseEntries.Add(new ControllerEntry { name = "Single clips", path = folder + "#singles", clips = singles, open = open.Contains(folder + "#singles") });
             m_Entries.AddRange(looseEntries.OrderBy(x => Display(x.name)));
         }
-        m_Status = m_Entries.Count(x => x.controller != null) + " controllers, " + (used.Count + loose) + " clips";
+        m_Status = m_Entries.Count(x => x.controller) + " controllers, " + (used.Count + loose) + " clips";
+        FreeMemory();
         Repaint();
     }
 
@@ -298,9 +318,24 @@ public class AnimationBrowserWindow : EditorWindow
             string rel = kv.Key.Length > common.Length ? kv.Key.Substring(common.Length + 1) : "";
             m_Entries.Add(new ControllerEntry { isFolder = true, path = kv.Key, open = open.Contains(kv.Key),
                 name = rel.Length > 0 ? rel.Replace("/", " / ") : System.IO.Path.GetFileName(common),
-                clips = kv.Value.OrderBy(x => Display(x.name), System.StringComparer.OrdinalIgnoreCase).ToArray() });
+                clips = kv.Value.OrderBy(x => Display(x.name), System.StringComparer.OrdinalIgnoreCase).Select(Info).ToArray() });
         }
         m_Status = byFolder.Count + " folders, " + seen.Count + " clips";
+        FreeMemory();
         Repaint();
+    }
+
+    // The scan loaded every clip: let Unity unload the ones nothing else uses.
+    static void FreeMemory()
+    {
+        // Later, not during a script reload (unloading then upsets other packages).
+        EditorApplication.delayCall -= Unload;
+        EditorApplication.delayCall += Unload;
+    }
+
+    static void Unload()
+    {
+        System.GC.Collect();
+        Resources.UnloadUnusedAssets();
     }
 }

@@ -8,7 +8,8 @@ using UnityEngine.Timeline;
 
 /// <summary>
 /// Tools › VRgarden › Attach Prop to Hand.
-/// Choose a Timeline animation clip (select it in the Timeline window, or drop its animation here),
+/// Choose a Timeline animation clip: select the clip, the character's track (in the Timeline window)
+/// or the character itself (in the Hierarchy), or drop its animation here,
 /// a prop (a knife, a cup…) and a hand. The prop is parented to the character's hand bone, so it follows
 /// the animation, and an Activation track shows it only while that clip plays.
 /// </summary>
@@ -38,11 +39,14 @@ public class AttachPropWindow : EditorWindow
     }
 
     void OnFocus() { if (m_Clip == null) UseSelectedClip(false); }
+    void OnSelectionChange() => UseSelectedClip(false);   // follows the clip, track or character you select
 
     // ------------------------------------------------------------------ UI
 
     void OnGUI()
     {
+        // After a script reload, or if the clip was deleted, the stored clip has no track any more.
+        if (m_Clip != null && m_Clip.GetParentTrack() == null) { m_Clip = null; m_Track = null; UseSelectedClip(false); }
         GUILayout.Label("Attach Prop to Hand", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
         EditorGUILayout.LabelField("The prop follows the hand and is shown only while the clip plays.", EditorStyles.wordWrappedMiniLabel);
         GUILayout.Space(4);
@@ -51,8 +55,16 @@ public class AttachPropWindow : EditorWindow
         EditorGUILayout.LabelField("1. Timeline clip", EditorStyles.boldLabel);
         using (new EditorGUILayout.HorizontalScope())
         {
-            EditorGUILayout.LabelField(m_Clip != null ? m_Clip.displayName + "  (" + m_Clip.start.ToString("0.0") + " – " + m_Clip.end.ToString("0.0") + " s)" : "none", EditorStyles.textField);
-            if (GUILayout.Button(new GUIContent("Use selected", "The clip selected in the Timeline window."), GUILayout.Width(95))) UseSelectedClip(true);
+            var clips = m_Clip != null ? m_Clip.GetParentTrack().GetClips().OrderBy(c => c.start).ToArray() : new TimelineClip[0];
+            if (clips.Length > 1)
+            {
+                // Several clips on the character's track: pick one.
+                int i = System.Array.IndexOf(clips, m_Clip);
+                int n = EditorGUILayout.Popup(i, clips.Select(ClipLabel).ToArray());
+                if (n != i && n >= 0) SetClip(clips[n], m_Director);
+            }
+            else EditorGUILayout.LabelField(m_Clip != null ? ClipLabel(m_Clip) : "none: select the character or its clip", EditorStyles.textField);
+            if (GUILayout.Button(new GUIContent("Use selected", "The clip or track selected in the Timeline window, or the character selected in the Hierarchy."), GUILayout.Width(95))) UseSelectedClip(true);
         }
         EditorGUI.BeginChangeCheck();
         m_DroppedClip = (AnimationClip)EditorGUILayout.ObjectField(new GUIContent("…or drop its animation", "Drop the animation clip (e.g. from the Animation Browser): the tool finds it on the Timeline open in the Timeline window."), m_DroppedClip, typeof(AnimationClip), false);
@@ -116,12 +128,64 @@ public class AttachPropWindow : EditorWindow
 
     // ------------------------------------------------------------------ find the clip
 
+    static string ClipLabel(TimelineClip c) => c.displayName.Replace("/", "∕") + "  (" + c.start.ToString("0.0") + " – " + c.end.ToString("0.0") + " s)";
+
+    // 1. a clip selected in the Timeline window, 2. a selected track, 3. the character selected in the Hierarchy.
     void UseSelectedClip(bool report)
     {
         var sel = TimelineEditor.selectedClips;
         var clip = sel != null ? sel.FirstOrDefault(c => c.asset is AnimationPlayableAsset) : null;
-        if (clip == null) { if (report) Say("Select an animation clip in the Timeline window first.", MessageType.Info); return; }
-        SetClip(clip, TimelineEditor.inspectedDirector);
+        if (clip != null) { SetClip(clip, TimelineEditor.inspectedDirector); return; }
+
+        var director = TimelineEditor.inspectedDirector;
+        var track = Selection.objects.OfType<AnimationTrack>().FirstOrDefault();
+        if (track == null && Selection.activeGameObject != null && !EditorUtility.IsPersistent(Selection.activeGameObject))
+            track = TrackOfCharacter(Selection.activeGameObject, ref director);
+        if (track != null)
+        {
+            if (!report && track == m_Track && m_Clip != null) return;   // same character (e.g. its prop selected): keep the chosen clip
+            var best = ClipAtPlayhead(track, director);
+            if (best != null)
+            {
+                if (best != m_Clip) SetClip(best, director);
+                return;
+            }
+            if (report) Say("'" + track.name + "' has no animation clip yet.", MessageType.Info);
+            return;
+        }
+        if (report) Say("Select the character (in the Hierarchy or its track in the Timeline window), or one of its clips.", MessageType.Info);
+    }
+
+    /// <summary>The animation track a character is bound to: on the Timeline open in the Timeline window first, otherwise any Timeline in the scene.</summary>
+    static AnimationTrack TrackOfCharacter(GameObject go, ref PlayableDirector director)
+    {
+        var animator = go.GetComponentInParent<Animator>();
+        if (animator == null) return null;
+        var open = director;
+        var directors = new List<PlayableDirector>();
+        if (open != null) directors.Add(open);
+        directors.AddRange(Object.FindObjectsByType<PlayableDirector>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(d => d != open));
+        foreach (var d in directors)
+        {
+            var timeline = d.playableAsset as TimelineAsset;
+            if (timeline == null) continue;
+            foreach (var t in timeline.GetOutputTracks().OfType<AnimationTrack>().Where(t => !t.isSubTrack))
+            {
+                var b = d.GetGenericBinding(t);
+                if (b == animator || (b is GameObject g && g == animator.gameObject)) { director = d; return t; }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The clip under the Timeline playhead, or else the first one (override tracks included).</summary>
+    static TimelineClip ClipAtPlayhead(AnimationTrack track, PlayableDirector director)
+    {
+        var clips = track.GetClips().Concat(track.GetChildTracks().SelectMany(t => t.GetClips()))
+                         .Where(c => c.asset is AnimationPlayableAsset).OrderBy(c => c.start).ToList();
+        if (clips.Count == 0) return null;
+        double time = director != null ? director.time : 0;
+        return clips.FirstOrDefault(c => time >= c.start && time < c.end) ?? clips[0];
     }
 
     void FindClip(AnimationClip anim)
