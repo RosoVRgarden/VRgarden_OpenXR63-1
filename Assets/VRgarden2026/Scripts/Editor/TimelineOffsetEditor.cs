@@ -201,12 +201,19 @@ public class TimelineOffsetEditor : EditorWindow
         EditorGUILayout.LabelField("Clip Position", EditorStyles.boldLabel);
         EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
         GUILayout.Space(8);
-        m_TargetWorld = EditorGUILayout.Vector3Field("Position", m_TargetWorld);
+        m_TargetWorld = EditorGUILayout.Vector3Field("Position", Tidy(m_TargetWorld));
         GUILayout.Space(8);
         if (GUILayout.Button("Apply typed position"))
             ApplyOffset(m_TargetWorld);
 
         EditorGUILayout.EndScrollView();
+    }
+
+    /// <summary>Rounded to the millimetre, so tiny float leftovers (8.9e-17) read as 0.</summary>
+    static Vector3 Tidy(Vector3 v)
+    {
+        float R(float f) { float x = Mathf.Round(f * 1000f) / 1000f; return x == 0f ? 0f : x; }   // no "-0"
+        return new Vector3(R(v.x), R(v.y), R(v.z));
     }
 
     // ============================================================ scene view
@@ -312,7 +319,7 @@ public class TimelineOffsetEditor : EditorWindow
         }
 
         m_HasTarget = true;
-        m_TargetWorld = worldPosition;   // new clips get the same position
+        m_TargetWorld = Tidy(worldPosition);   // new clips get the same position
         ApplyTo(targets, worldPosition, m_ApplyToAllClips ? null : targets[0].clip.displayName);
         // From now on, only clips added after this point count as new.
         m_KnownClips = new HashSet<TimelineClip>(CharacterClips().Select(c => c.clip));
