@@ -30,7 +30,7 @@ public class WalkPath : MonoBehaviour
     [Tooltip("Writes in the Console what the Bump sensor touches: 'Character bumps into Wall'. Click the message to select that object.")]
     public bool logBumps;
 
-    TimelineTrigger m_Trigger;
+    TimelineRunner m_Runner;   // set when a trigger zone plays the Timeline
     float m_Length, m_LocalLength, m_Distance;
     bool m_WasMoving, m_Done;
 
@@ -39,7 +39,7 @@ public class WalkPath : MonoBehaviour
     bool Ready => path != null && m_Length > 0.01f;
 
     // Walking time: the trigger zone's playback (counts its loops as one), the Timeline playing, or always.
-    bool Moving => m_Trigger != null ? m_Trigger.isPlaying
+    bool Moving => m_Runner != null ? m_Runner.isPlaying
                  : timeline != null ? timeline.state == PlayState.Playing
                  : walkSpeed > 0f;
 
@@ -50,14 +50,9 @@ public class WalkPath : MonoBehaviour
             m_Length = path.CalculateLength();       // world metres
             m_LocalLength = path.Spline.GetLength(); // the spline's own units
         }
-        if (timeline != null)
-        {
-            m_Trigger = FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(t => t.timeline == timeline);
-            if (m_Trigger != null) m_Trigger.started += Restart;
-        }
     }
 
-    void OnDestroy() { if (m_Trigger != null) m_Trigger.started -= Restart; }
+    void OnDestroy() { if (m_Runner != null) m_Runner.started -= Restart; }
 
     void OnEnable()
     {
@@ -97,7 +92,7 @@ public class WalkPath : MonoBehaviour
         if (ignored != null) return;
         m_Done = true;
         // Back to the first pose, and stop.
-        if (m_Trigger != null) m_Trigger.Finish(TimelineTrigger.EndAction.BackToFirstPose);
+        if (m_Runner != null) m_Runner.Stop(TimelineRunner.EndAction.BackToFirstPose);
         else if (timeline != null) { timeline.time = 0; timeline.Evaluate(); timeline.Pause(); }
         Place(m_Distance);
     }
@@ -111,7 +106,13 @@ public class WalkPath : MonoBehaviour
         return "'" + c.name + "'" + (chain.Length > 0 ? " (in " + chain + ")" : "");
     }
 
-    void Start() => Place(0);
+    void Start()
+    {
+        // After every Awake: is a trigger zone in charge of this Timeline?
+        m_Runner = TimelineRunner.Find(timeline);
+        if (m_Runner != null) m_Runner.started += Restart;
+        Place(0);
+    }
 
     void Restart()
     {
@@ -127,7 +128,7 @@ public class WalkPath : MonoBehaviour
         if (!moving && !m_WasMoving) return;               // waiting: costs nothing
         if (moving)
         {
-            if (!m_WasMoving && m_Trigger == null && m_Done) Restart();   // a Timeline started again
+            if (!m_WasMoving && m_Runner == null && m_Done) Restart();   // a Timeline started again
             if (!m_Done) Advance();
         }
         Place(m_Distance);                                 // also once more after the end, over the final pose
@@ -147,8 +148,8 @@ public class WalkPath : MonoBehaviour
         {
             // Spread over the playback: all the trigger zone's loops, otherwise one Timeline length.
             float part = Mathf.Clamp01((float)(timeline.time / timeline.duration));
-            int loops = m_Trigger != null ? m_Trigger.loops : 0;
-            m_Distance = loops > 0 ? (m_Trigger.loopsDone + part) / loops * m_Length : part * m_Length;
+            int loops = m_Runner != null ? m_Runner.loops : 0;
+            m_Distance = loops > 0 ? (m_Runner.loopsDone + part) / loops * m_Length : part * m_Length;
         }
     }
 

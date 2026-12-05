@@ -53,9 +53,9 @@ public class TimelineTriggerWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Timeline Trigger Zone", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
-        EditorGUILayout.LabelField("Walk into the zone: the Timeline plays, then the characters are hidden or frozen. Until then they don't animate.", EditorStyles.wordWrappedMiniLabel);
-        EditorGUILayout.Space(4);
+        GUILayout.Label("Timeline Trigger Zone", VRgardenStyles.Title);
+        GUILayout.Label("Walk into the zone: the Timeline plays, then the characters are hidden or frozen. Until then they don't animate.", VRgardenStyles.Subtitle);
+        GUILayout.Space(10);   // space between heading and body
 
         using (new EditorGUILayout.HorizontalScope())
         {

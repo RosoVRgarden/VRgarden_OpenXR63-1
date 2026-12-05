@@ -66,7 +66,8 @@ public class TextureFlipWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Texture & Material Flip", new GUIStyle(EditorStyles.boldLabel) { fontSize = 13 });
+        GUILayout.Label("Texture & Material Flip", new GUIStyle(VRgardenStyles.Title) { fontSize = 13 });
+        GUILayout.Space(8);   // space between heading and body
 
         var mats = SelectedMaterials();
         var texs = SelectedTextures();

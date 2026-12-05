@@ -89,7 +89,7 @@ public class LightingCheckReport
         if (m_Dot != null) return;
         m_Dot = new GUIStyle(EditorStyles.label) { fontSize = 13, alignment = TextAnchor.MiddleCenter };
         m_Value = new GUIStyle(EditorStyles.label) { wordWrap = true };
-        m_Title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 };
+        m_Title = VRgardenStyles.Title;
         m_SectionTitle = new GUIStyle(EditorStyles.foldoutHeader) { fontStyle = FontStyle.Bold };   // same as Scene Status
     }
 
@@ -113,6 +113,7 @@ public class LightingCheckReport
             if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55)))
                 Analyse();
         }
+        GUILayout.Space(8);   // space between heading and body
 
         using (new EditorGUILayout.HorizontalScope())
         {

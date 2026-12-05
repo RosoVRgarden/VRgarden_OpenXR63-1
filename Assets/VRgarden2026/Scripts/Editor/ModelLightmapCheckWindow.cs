@@ -125,7 +125,7 @@ public class ModelLightmapCheckWindow : EditorWindow
         if (m_Dot != null) return;
         m_Dot = new GUIStyle(EditorStyles.label) { fontSize = 12, alignment = TextAnchor.MiddleCenter };
         m_Value = new GUIStyle(EditorStyles.label) { wordWrap = true };
-        m_Title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13 };
+        m_Title = new GUIStyle(VRgardenStyles.Title) { fontSize = 13 };
     }
 
     void OnGUI()
@@ -140,6 +140,7 @@ public class ModelLightmapCheckWindow : EditorWindow
             if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55)))
                 Analyse();
         }
+        GUILayout.Space(8);   // space between heading and body
 
         using (new EditorGUILayout.HorizontalScope())
         {

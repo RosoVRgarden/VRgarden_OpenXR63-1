@@ -59,9 +59,9 @@ public class FixUnrealAnimationWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Fix Animations", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
-        EditorGUILayout.LabelField("Unreal (pelvis, spine_01 …) and Mixamo (mixamorig:Hips …) clips become Humanoid, so they play on any Humanoid character.", EditorStyles.wordWrappedMiniLabel);
-        GUILayout.Space(4);
+        GUILayout.Label("Fix Animations", VRgardenStyles.Title);
+        GUILayout.Label("Change Unreal and Mixamo clips to Unity Humanoid format.", VRgardenStyles.Subtitle);
+        GUILayout.Space(10);   // space between heading and body
 
         // Drop the clip (or its FBX) that doesn't play: it is checked straight away.
         var drop = EditorGUILayout.ObjectField(new GUIContent("Drop a clip", "Drag the animation clip that doesn't play (from the Project window, the Animation Browser or the Timeline), or its FBX file. It is checked straight away."), null, typeof(Object), false);
@@ -80,16 +80,18 @@ public class FixUnrealAnimationWindow : EditorWindow
             using (new EditorGUI.DisabledScope(m_Folder == null))
                 if (GUILayout.Button("Scan folder", GUILayout.Width(90))) ScanFolder();
         }
+        GUILayout.Space(6);   // space below Select a folder
         using (new EditorGUILayout.HorizontalScope())
         {
             m_Subfolders = EditorGUILayout.ToggleLeft("Subfolders", m_Subfolders, GUILayout.Width(95));
             if (GUILayout.Button(new GUIContent("Use selected files", "The FBX files (or folders) selected in the Project window."), GUILayout.Width(130))) LoadSelection(Selection.objects);
         }
+        GUILayout.Space(8);   // space after the folder
         m_IncludeModels = EditorGUILayout.ToggleLeft(new GUIContent("Also change character models (files with a mesh)",
             "Off: only animation files are changed. A character model's rig type is used by its prefabs and Animators, so change it only on purpose."), m_IncludeModels);
 
-        GUILayout.Space(4);
-        EditorGUILayout.LabelField(new GUIContent("Root motion (Bake Into Pose)", "Baked = the character stays where the Timeline / Animator puts it instead of being moved by the clip."), EditorStyles.boldLabel);
+        GUILayout.Space(12);
+        EditorGUILayout.LabelField(new GUIContent("Root motion", "Baked = the character stays where the Timeline / Animator puts it instead of being moved by the clip."), EditorStyles.boldLabel);
         m_ShowHelp = EditorGUILayout.Foldout(m_ShowHelp, "What is root motion?", true);
         if (m_ShowHelp)
             EditorGUILayout.HelpBox(
@@ -101,6 +103,7 @@ public class FixUnrealAnimationWindow : EditorWindow
                 "Position and Loop work together, they are not opposites: Position decides where the character goes (on the spot or carried forward), Loop decides how long it moves (repeats or plays once). " +
                 "With the Walk Path, tick both: the clip walks on the spot, the path moves the character, and the loop keeps the legs moving for the whole walk.\n\n" +
                 "Fix: re-imports the ticked files below as Humanoid with these options. Undo last fix: puts them back.", MessageType.None);
+        GUILayout.Space(6);   // space after "What is root motion?"
         using (new EditorGUILayout.HorizontalScope())
         {
             m_BakeRotation = EditorGUILayout.ToggleLeft(new GUIContent("Rotation", "Ticked: the clip can't turn the character (it keeps facing the way you set it). Untick for turn animations."), m_BakeRotation, GUILayout.Width(80));

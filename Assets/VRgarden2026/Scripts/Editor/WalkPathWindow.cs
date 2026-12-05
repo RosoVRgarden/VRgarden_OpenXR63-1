@@ -69,9 +69,9 @@ public class WalkPathWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Walk Path", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
-        EditorGUILayout.LabelField("The character walks along a spline, facing the way it goes, while its Timeline plays.", EditorStyles.wordWrappedMiniLabel);
-        EditorGUILayout.Space(4);
+        GUILayout.Label("Walk Path", VRgardenStyles.Title);
+        GUILayout.Label("The character walks along a spline, facing the way it goes, while its Timeline plays.", VRgardenStyles.Subtitle);
+        GUILayout.Space(10);   // space between heading and body
 
         using (new EditorGUILayout.HorizontalScope())
         {

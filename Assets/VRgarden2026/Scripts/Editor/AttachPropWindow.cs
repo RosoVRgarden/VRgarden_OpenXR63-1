@@ -47,12 +47,11 @@ public class AttachPropWindow : EditorWindow
     {
         // After a script reload, or if the clip was deleted, the stored clip has no track any more.
         if (m_Clip != null && m_Clip.GetParentTrack() == null) { m_Clip = null; m_Track = null; UseSelectedClip(false); }
-        GUILayout.Label("Attach Prop to Hand", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
-        EditorGUILayout.LabelField("The prop follows the hand and is shown only while the clip plays.", EditorStyles.wordWrappedMiniLabel);
-        GUILayout.Space(4);
+        GUILayout.Label("Attach Prop to Hand", VRgardenStyles.Title);
+        GUILayout.Space(10);   // space between heading and body
 
         // 1. clip
-        EditorGUILayout.LabelField("1. Timeline clip", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField("1. Select a Timeline clip", EditorStyles.boldLabel);
         using (new EditorGUILayout.HorizontalScope())
         {
             var clips = m_Clip != null ? m_Clip.GetParentTrack().GetClips().OrderBy(c => c.start).ToArray() : new TimelineClip[0];
@@ -66,6 +65,7 @@ public class AttachPropWindow : EditorWindow
             else EditorGUILayout.LabelField(m_Clip != null ? ClipLabel(m_Clip) : "none: select the character or its clip", EditorStyles.textField);
             if (GUILayout.Button(new GUIContent("Use selected", "The clip or track selected in the Timeline window, or the character selected in the Hierarchy."), GUILayout.Width(95))) UseSelectedClip(true);
         }
+        GUILayout.Space(6);
         EditorGUI.BeginChangeCheck();
         m_DroppedClip = (AnimationClip)EditorGUILayout.ObjectField(new GUIContent("…or drop its animation", "Drop the animation clip (e.g. from the Animation Browser): the tool finds it on the Timeline open in the Timeline window."), m_DroppedClip, typeof(AnimationClip), false);
         if (EditorGUI.EndChangeCheck() && m_DroppedClip != null) FindClip(m_DroppedClip);
@@ -74,12 +74,13 @@ public class AttachPropWindow : EditorWindow
             EditorGUILayout.LabelField("Character: " + (animator != null ? animator.name : "track not bound"), EditorStyles.miniLabel);
 
         // 2. prop and hand
-        GUILayout.Space(4);
-        EditorGUILayout.LabelField("2. Prop and hand", EditorStyles.boldLabel);
+        GUILayout.Space(12);
+        EditorGUILayout.LabelField("2. Choose prop and hand", EditorStyles.boldLabel);
         m_Prop = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Prop", "An object in the scene, or a prefab/model from the Project window (a copy is placed in the scene)."), m_Prop, typeof(GameObject), true);
         m_Hand = (Hand)EditorGUILayout.EnumPopup("Hand", m_Hand);
         m_Placement = (Placement)EditorGUILayout.EnumPopup(new GUIContent("Placement",
             "Snap To Hand: the prop's pivot goes to the hand (then rotate it into the grip).\nKeep Where It Is: place the prop in the hand yourself first (scrub the Timeline to a frame where the hand holds it), then attach."), m_Placement);
+        GUILayout.Space(8);
         m_OnlyDuringClip = EditorGUILayout.ToggleLeft(new GUIContent("Show the prop only during this clip", "Adds an Activation track for the prop with the clip's start and end."), m_OnlyDuringClip);
 
         GUILayout.Space(6);

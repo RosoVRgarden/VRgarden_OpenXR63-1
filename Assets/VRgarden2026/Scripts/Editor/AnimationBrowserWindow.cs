@@ -89,7 +89,8 @@ public class AnimationBrowserWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Animation Browser", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
+        GUILayout.Label("Animation Browser", VRgardenStyles.Title);
+        GUILayout.Space(8);   // space between heading and body
 
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -98,6 +99,7 @@ public class AnimationBrowserWindow : EditorWindow
             if (EditorGUI.EndChangeCheck() && m_Folder != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(m_Folder))) m_Folder = null;
             if (GUILayout.Button("Scan", GUILayout.Width(55))) Scan();
         }
+        GUILayout.Space(8);   // space after the folder
         EditorGUI.BeginChangeCheck();
         int mode = GUILayout.Toolbar(m_GroupByFolder ? 1 : 0, new[] {
             new GUIContent(k_GroupModes[0], "One group per Animator Controller (plus clips no controller uses)."),

@@ -40,8 +40,8 @@ public class ExportNewVersionWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Export New Version as Package", new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 });
-        GUILayout.Space(4);
+        GUILayout.Label("Export New Version as Package", VRgardenStyles.Title);
+        GUILayout.Space(8);   // space between heading and body
         using (new EditorGUILayout.HorizontalScope())
         {
             EditorGUILayout.LabelField(new GUIContent("Changes since", "Assets modified after this day (yyyy-mm-dd). Starts at the date of the last export."), GUILayout.Width(100));

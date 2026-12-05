@@ -71,6 +71,7 @@ public class SceneStatusEditor : Editor
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Refresh", GUILayout.Width(55))) Refresh();
         }
+        GUILayout.Space(8);   // space between heading and body
 
         // Colour legend: a dot and one word each.
         using (new EditorGUILayout.HorizontalScope())
@@ -284,7 +285,7 @@ public class SceneStatusEditor : Editor
         s_Wrap = new GUIStyle(EditorStyles.label) { wordWrap = true, richText = true };
         s_WrapBold = new GUIStyle(EditorStyles.boldLabel) { wordWrap = true, richText = true };
         s_Tip = new GUIStyle(EditorStyles.miniLabel) { wordWrap = true, fontStyle = FontStyle.Italic };
-        s_Title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 };
+        s_Title = VRgardenStyles.Title;
         s_SectionTitle = new GUIStyle(EditorStyles.foldoutHeader) { fontStyle = FontStyle.Bold };
         s_Dot = new GUIStyle(EditorStyles.label) { fontSize = 13, alignment = TextAnchor.MiddleCenter };
     }

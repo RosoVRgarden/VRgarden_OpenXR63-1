@@ -24,7 +24,6 @@ public class TimelineOffsetEditor : EditorWindow
     float m_FacingY;
     Vector3 m_TargetWorld;                // shown and editable in the window
     bool m_HasTarget;                     // a position was applied (Shift+click or typed): new clips can get it too
-    bool m_AutoApplyNew = true;           // give that offset to clips dropped on the character's track
     const string k_PrefMarkers = "VRgarden.ClipOffset.ShowMarkers";
     bool m_ShowMarkers;                   // clip starts and names in the Scene view (always shown while SHIFT is held)
     HashSet<TimelineClip> m_KnownClips;
@@ -110,12 +109,13 @@ public class TimelineOffsetEditor : EditorWindow
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         using (new EditorGUILayout.HorizontalScope())
         {
-            GUILayout.Label("Modify Clip Transform Offset", EditorStyles.boldLabel);
+            GUILayout.Label("Clip Transform Offset", VRgardenStyles.Title);
             GUILayout.FlexibleSpace();
             using (new EditorGUI.DisabledScope(Selection.activeGameObject == null))
                 if (GUILayout.Button(new GUIContent("Use Selected", "Fill in the character selected in the Hierarchy and the Timeline that animates it."), EditorStyles.miniButton))
                     FillFromSelection();
         }
+        GUILayout.Space(8);   // space between heading and body
 
         EditorGUI.BeginChangeCheck();
         m_Character = (GameObject)EditorGUILayout.ObjectField("Character", m_Character, typeof(GameObject), true);
@@ -167,7 +167,8 @@ public class TimelineOffsetEditor : EditorWindow
         }
 
         EditorGUILayout.Space();
-        m_ApplyToAllClips = EditorGUILayout.ToggleLeft($"Apply offset to all clips of {m_Character.name} ({clips.Count})", m_ApplyToAllClips);
+        m_ApplyToAllClips = EditorGUILayout.ToggleLeft(new GUIContent($"Apply offset to all clips of {m_Character.name} ({clips.Count})",
+            "Ticked: Shift+click (or Apply typed position) moves every clip of the character, and new clips dropped on its track (e.g. from the Animation Browser) get the same position" + (m_SetFacing ? " and facing" : "") + " straight away.\nUnticked: choose one clip below; only that one moves."), m_ApplyToAllClips);
 
         if (!m_ApplyToAllClips)
         {
@@ -189,21 +190,19 @@ public class TimelineOffsetEditor : EditorWindow
         bool ready = m_ApplyToAllClips || m_SelectedClip != null;
         if (!ready) { EditorGUILayout.EndScrollView(); return; }
 
-        EditorGUILayout.Space();
-        EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).", MessageType.Info);
-
         EditorGUI.BeginChangeCheck();
         m_ShowMarkers = EditorGUILayout.ToggleLeft(new GUIContent("Show clip starts in the Scene view", "A circle and the clip name where each clip starts. Off: they only show while you hold SHIFT."), m_ShowMarkers);
         if (EditorGUI.EndChangeCheck()) { EditorPrefs.SetBool(k_PrefMarkers, m_ShowMarkers); SceneView.RepaintAll(); }
-        m_SetFacing = EditorGUILayout.ToggleLeft("Also set facing direction", m_SetFacing);
+        m_SetFacing = EditorGUILayout.ToggleLeft("Set facing direction", m_SetFacing);
         if (m_SetFacing)
             m_FacingY = EditorGUILayout.Slider("Facing (Y angle)", m_FacingY, 0f, 360f);
 
         EditorGUILayout.Space();
-        EditorGUILayout.LabelField("Clip Start Position (world):", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField("Clip Position", EditorStyles.boldLabel);
+        EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
+        GUILayout.Space(8);
         m_TargetWorld = EditorGUILayout.Vector3Field("Position", m_TargetWorld);
-        m_AutoApplyNew = EditorGUILayout.ToggleLeft(new GUIContent("Apply to clips dropped on the Timeline" + (m_HasTarget ? "" : " (after the first Apply)"),
-            "New clips added to this character's tracks (e.g. dragged from the Animation Browser) get this position" + (m_SetFacing ? " and facing" : "") + " straight away."), m_AutoApplyNew);
+        GUILayout.Space(8);
         if (GUILayout.Button("Apply typed position"))
             ApplyOffset(m_TargetWorld);
 
@@ -236,13 +235,19 @@ public class TimelineOffsetEditor : EditorWindow
         {
             // Current clip starts (the ones that will move in orange): when switched on, or while SHIFT is held.
             if (m_ShowMarkers || e.shift)
-            foreach (var c in CharacterClips())
             {
-                bool sel = m_ApplyToAllClips || c.clip == m_SelectedClip;
-                Vector3 p = ClipToWorld(c, c.asset.position);
-                Handles.color = sel ? new Color(1f, 0.6f, 0.1f, 0.9f) : new Color(1f, 1f, 1f, 0.4f);
-                Handles.DrawWireDisc(p, Vector3.up, 0.25f);
-                Handles.Label(p + Vector3.up * 0.1f, c.clip.displayName);
+                var clips = CharacterClips();
+                // One name only, so the labels don't pile up: the selected clip, or else the first one on the Timeline.
+                var named = !m_ApplyToAllClips && m_SelectedClip != null ? m_SelectedClip
+                          : clips.OrderBy(x => x.clip.start).Select(x => x.clip).FirstOrDefault();
+                foreach (var c in clips)
+                {
+                    bool sel = m_ApplyToAllClips || c.clip == m_SelectedClip;
+                    Vector3 p = ClipToWorld(c, c.asset.position);
+                    Handles.color = sel ? new Color(1f, 0.6f, 0.1f, 0.9f) : new Color(1f, 1f, 1f, 0.4f);
+                    Handles.DrawWireDisc(p, Vector3.up, 0.25f);
+                    if (c.clip == named) Handles.Label(p + Vector3.up * 0.1f, c.clip.displayName);
+                }
             }
 
             if (m_Preview.HasValue && e.shift)
@@ -294,7 +299,7 @@ public class TimelineOffsetEditor : EditorWindow
         }
         var added = clips.Where(c => !m_KnownClips.Contains(c.clip)).ToList();
         foreach (var c in clips) m_KnownClips.Add(c.clip);
-        if (added.Count > 0 && m_AutoApplyNew && m_HasTarget) ApplyTo(added, m_TargetWorld, "new clip");
+        if (added.Count > 0 && m_ApplyToAllClips && m_HasTarget) ApplyTo(added, m_TargetWorld, "new clip");
     }
 
     void ApplyOffset(Vector3 worldPosition)
