@@ -83,8 +83,8 @@ public class WalkPathWindow : EditorWindow
             m_Timeline = (PlayableDirector)EditorGUILayout.ObjectField(new GUIContent("Timeline", "Walks only while this Timeline plays (e.g. started by a Timeline Trigger Zone). Empty: walks from the start of the game."), m_Timeline, typeof(PlayableDirector), true);
             SelectButton(m_Timeline);
         }
-        var trigger = m_Timeline != null ? FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(t => t.timeline == m_Timeline) : null;
-        EditorGUILayout.LabelField("   " + (m_Timeline == null ? "No Timeline: walks as soon as the game starts." : trigger != null ? "Started by the trigger zone '" + trigger.name + "'." : "No trigger zone plays this Timeline yet."), EditorStyles.miniLabel);
+        var trigger = m_Timeline != null ? FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(t => t.zoneType == TimelineTrigger.ZoneType.Start && t.Timelines.Contains(m_Timeline)) : null;
+        EditorGUILayout.LabelField("   " + (m_Timeline == null ? "No Timeline: walks as soon as the game starts." : trigger != null ? "Started by the zone '" + trigger.name + "'." : "No trigger zone plays this Timeline yet."), EditorStyles.miniLabel);
 
         using (new EditorGUILayout.HorizontalScope())
         {

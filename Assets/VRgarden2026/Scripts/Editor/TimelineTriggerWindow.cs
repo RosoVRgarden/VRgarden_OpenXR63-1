@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -6,33 +7,43 @@ using UnityEngine.Playables;
 
 /// <summary>
 /// Tools › Animation › Timeline Trigger Zone.
-/// Choose a Timeline and a collider (or create a box): walking into the collider plays the Timeline,
-/// a set number of times, then the characters are hidden or frozen so they cost nothing.
+/// Start zones play their Timelines when the player walks in (a set number of times, then the characters
+/// are hidden or frozen so they cost nothing). Stop zones stop them. One zone can control several Timelines.
 /// </summary>
 public class TimelineTriggerWindow : EditorWindow
 {
     static readonly string[] k_EndNames = { "Hide characters (lightest)", "Keep last pose", "Back to first pose" };
+    static readonly string[] k_StopNames = { "Hide characters (lightest)", "Freeze where they are", "Back to first pose" };
+    static readonly string[] k_DoNames = { "Fire trigger", "Play state", "Bool on", "Bool off", "Switch off" };
 
-    PlayableDirector m_Timeline;
+    TimelineTrigger.ZoneType m_Type = TimelineTrigger.ZoneType.Start;
+    List<PlayableDirector> m_Timelines = new List<PlayableDirector> { null };
+    List<TimelineTrigger.AnimatorAction> m_Animators = new List<TimelineTrigger.AnimatorAction>();
     Collider m_Collider;
     int m_Loops = 1;
     bool m_PlayAgain = true, m_Hidden;
     TimelineTrigger.EndAction m_End = TimelineTrigger.EndAction.HideCharacters;
+    TimelineTrigger.EndAction m_WhenStopped = TimelineTrigger.EndAction.KeepLastPose;
     string m_Message = "";
     Vector2 m_Scroll;
+
+    IEnumerable<PlayableDirector> Chosen => m_Timelines.Where(t => t != null).Distinct();
+    IEnumerable<TimelineTrigger.AnimatorAction> ChosenAnimators => m_Animators.Where(a => a.animator != null);
+    bool HasTargets => Chosen.Any() || ChosenAnimators.Any();
+    bool IsStart => m_Type == TimelineTrigger.ZoneType.Start;
 
     [MenuItem("Tools/Animation/Timeline Trigger Zone", false, 1004)]
     static void Open()
     {
         var w = GetWindow<TimelineTriggerWindow>("Timeline Trigger");
-        w.minSize = new Vector2(340, 360);
+        w.minSize = new Vector2(340, 380);
     }
 
     void OnEnable() { LoadFromSelection(); EditorSceneManager.sceneOpened += (s, m) => Repaint(); }
     void OnSelectionChange() { LoadFromSelection(); Repaint(); }
     void OnHierarchyChange() => Repaint();
 
-    // Selecting a trigger (or a Timeline) fills the window, so it can be edited.
+    // Selecting a zone (or a Timeline) fills the window, so it can be edited.
     void LoadFromSelection()
     {
         var go = Selection.activeGameObject;
@@ -41,12 +52,19 @@ public class TimelineTriggerWindow : EditorWindow
         if (t != null)
         {
             m_Collider = go.GetComponent<Collider>();
-            m_Timeline = t.timeline;
-            m_Loops = t.loops; m_PlayAgain = t.playAgain; m_Hidden = t.hiddenUntilTriggered; m_End = t.atTheEnd;
+            m_Type = t.zoneType;
+            m_Timelines = t.Timelines.ToList();
+            if (m_Timelines.Count == 0) m_Timelines.Add(null);
+            m_Animators = t.Animators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
+            m_Loops = t.loops; m_PlayAgain = t.playAgain; m_Hidden = t.hiddenUntilTriggered; m_End = t.atTheEnd; m_WhenStopped = t.whenStopped;
             return;
         }
         var d = go.GetComponent<PlayableDirector>();
-        if (d != null) m_Timeline = d;
+        if (d != null && !m_Timelines.Contains(d))
+        {
+            int empty = m_Timelines.IndexOf(null);
+            if (empty >= 0) m_Timelines[empty] = d; else m_Timelines.Add(d);
+        }
         var c = go.GetComponent<Collider>();
         if (c != null && d == null) m_Collider = c;
     }
@@ -54,51 +72,149 @@ public class TimelineTriggerWindow : EditorWindow
     void OnGUI()
     {
         GUILayout.Label("Timeline Trigger Zone", VRgardenStyles.Title);
-        GUILayout.Label("Walk into the zone: the Timeline plays, then the characters are hidden or frozen. Until then they don't animate.", VRgardenStyles.Subtitle);
+        GUILayout.Label("Walk into the zone to start or stop Timelines and Animators. Characters don't animate while they wait.", VRgardenStyles.Subtitle);
         GUILayout.Space(10);   // space between heading and body
 
-        using (new EditorGUILayout.HorizontalScope())
+        // Type
+        m_Type = (TimelineTrigger.ZoneType)GUILayout.Toolbar((int)m_Type, new[] {
+            new GUIContent("▶  Start zone", "Walking in plays the Timelines."),
+            new GUIContent("■  Stop zone", "Walking in stops the Timelines straight away.") }, GUILayout.Height(24));
+        GUILayout.Space(6);
+
+        // Timelines
+        GUILayout.Label(new GUIContent(IsStart ? "Timelines to play" : "Timelines to stop", "The objects with a Playable Director (drag them from the Hierarchy). One zone can control several."), EditorStyles.boldLabel);
+        GUILayout.Space(4);
+        for (int i = 0; i < m_Timelines.Count; i++)
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                m_Timelines[i] = (PlayableDirector)EditorGUILayout.ObjectField(m_Timelines[i], typeof(PlayableDirector), true);
+                SelectButton(m_Timelines[i]);
+                using (new EditorGUI.DisabledScope(m_Timelines.Count == 1 && m_Timelines[0] == null))
+                    if (GUILayout.Button(new GUIContent("–", "Remove this Timeline from the zone."), GUILayout.Width(22)))
+                    {
+                        m_Timelines.RemoveAt(i);
+                        if (m_Timelines.Count == 0) m_Timelines.Add(null);
+                        GUIUtility.ExitGUI();
+                    }
+            }
+        GUILayout.Space(4);
+        if (GUILayout.Button(new GUIContent("+ Add a Timeline", "Another Timeline for the same zone."), GUILayout.Width(130))) m_Timelines.Add(null);
+
+        // Animators (animations without a Timeline)
+        GUILayout.Space(6);
+        GUILayout.Label(new GUIContent("Animators", "Animations without a Timeline (an Animator Controller): fire a trigger, play a state, set a bool, or switch the Animator off."), EditorStyles.boldLabel);
+        GUILayout.Space(4);
+        for (int i = 0; i < m_Animators.Count; i++)
         {
-            m_Timeline = (PlayableDirector)EditorGUILayout.ObjectField(new GUIContent("Timeline", "The object with the Playable Director (drag it from the Hierarchy)."), m_Timeline, typeof(PlayableDirector), true);
-            SelectButton(m_Timeline);
+            var a = m_Animators[i];
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                a.animator = (Animator)EditorGUILayout.ObjectField(a.animator, typeof(Animator), true);
+                a.action = (TimelineTrigger.AnimatorDo)EditorGUILayout.Popup((int)a.action, k_DoNames, GUILayout.Width(90));
+                if (GUILayout.Button(new GUIContent("–", "Remove this Animator from the zone."), GUILayout.Width(22))) { m_Animators.RemoveAt(i); GUIUtility.ExitGUI(); }
+            }
+            if (a.action != TimelineTrigger.AnimatorDo.SwitchOff)
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(14);
+                    var options = NameOptions(a.animator, a.action);
+                    string what = a.action == TimelineTrigger.AnimatorDo.PlayState ? "State" : a.action == TimelineTrigger.AnimatorDo.FireTrigger ? "Trigger" : "Bool";
+                    if (options != null && options.Length > 0)
+                    {
+                        int k = System.Array.IndexOf(options, a.name);
+                        if (k < 0) { k = 0; a.name = options[0]; }
+                        a.name = options[EditorGUILayout.Popup(what, k, options)];
+                    }
+                    else
+                    {
+                        a.name = EditorGUILayout.TextField(new GUIContent(what, "The name as written in the Animator window."), a.name);
+                        if (a.animator != null) GUILayout.Label("(none found)", EditorStyles.miniLabel, GUILayout.Width(70));
+                    }
+                }
         }
+        if (m_Animators.Count > 0) GUILayout.Space(4);
+        if (GUILayout.Button(new GUIContent("+ Add an Animator", "An Animator (e.g. a door or an object with an Animator Controller) for the same zone."), GUILayout.Width(130)))
+            m_Animators.Add(new TimelineTrigger.AnimatorAction());
+
+        GUILayout.Space(12);
+        GUILayout.Label(new GUIContent("Trigger zone", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger."), EditorStyles.boldLabel);
         using (new EditorGUILayout.HorizontalScope())
         {
-            m_Collider = (Collider)EditorGUILayout.ObjectField(new GUIContent("Trigger zone", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger."), m_Collider, typeof(Collider), true);
+            m_Collider = (Collider)EditorGUILayout.ObjectField(new GUIContent("", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger."), m_Collider, typeof(Collider), true);
             SelectButton(m_Collider);
         }
         if (m_Collider == null)
-            using (new EditorGUI.DisabledScope(m_Timeline == null))
+            GUILayout.Space(6);
+        if (m_Collider == null)
+            using (new EditorGUI.DisabledScope(!HasTargets))
                 if (GUILayout.Button(new GUIContent("Create a trigger box", "A 2 × 2.5 × 2 m box on the floor in front of the Scene view camera. Move and scale it where the player should walk in.")))
                     CreateBox();
 
-        EditorGUILayout.Space(6);
-        m_Loops = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("Loops", "How many times the Timeline plays. 0 = loops forever."), m_Loops));
-        if (m_Loops == 0) EditorGUILayout.LabelField("   0 = loops forever: the end option is never used.", EditorStyles.miniLabel);
-        m_End = (TimelineTrigger.EndAction)EditorGUILayout.Popup(new GUIContent("At the end", "Hide characters: lightest, nothing is drawn or animated.\nKeep last pose / Back to first pose: still visible, but frozen (no animation cost)."), (int)m_End, k_EndNames);
-        m_Hidden = EditorGUILayout.ToggleLeft(new GUIContent("Hidden until triggered", "The characters appear when the player walks in. Off: they wait, frozen in their first pose."), m_Hidden);
-        m_PlayAgain = EditorGUILayout.ToggleLeft(new GUIContent("Play again when the player comes back", "Off: plays only the first time."), m_PlayAgain);
+        // Options
+        EditorGUILayout.Space(14);
+        if (IsStart)
+        {
+            m_Loops = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("Loops", "How many times the Timelines play. 0 = loops forever (until a Stop zone)."), m_Loops));
+            if (m_Loops == 0) EditorGUILayout.LabelField("   0 = loops forever, until a Stop zone stops it.", EditorStyles.miniLabel);
+            m_End = (TimelineTrigger.EndAction)EditorGUILayout.Popup(new GUIContent("At the end", "When the last loop ends (or a Stop zone stops it with its own choice).\nHide characters: lightest, nothing is drawn or animated.\nKeep last pose / Back to first pose: still visible, but frozen (no animation cost)."), (int)m_End, k_EndNames);
+            m_Hidden = EditorGUILayout.ToggleLeft(new GUIContent("Hidden until triggered", "The characters appear when the player walks in. Off: they wait, frozen in their first pose."), m_Hidden);
+            m_PlayAgain = EditorGUILayout.ToggleLeft(new GUIContent("Play again when the player comes back", "Off: plays only the first time."), m_PlayAgain);
+        }
+        else
+        {
+            m_WhenStopped = (TimelineTrigger.EndAction)EditorGUILayout.Popup(new GUIContent("When stopped", "What the characters do when the player walks in.\nHide characters: lightest.\nFreeze where they are: the pose they had at that moment.\nBack to first pose: the Timeline's first pose."), (int)m_WhenStopped, k_StopNames);
+            var unstarted = Chosen.Where(d => !StartZones().Any(z => z.Timelines.Contains(d))).Select(d => d.name).ToArray();
+            if (unstarted.Length > 0)
+                EditorGUILayout.LabelField("   No Start zone plays " + string.Join(", ", unstarted) + ": it is stopped if it plays on its own.", EditorStyles.wordWrappedMiniLabel);
+        }
 
-        EditorGUILayout.Space(6);
+        EditorGUILayout.Space(14);
         bool existing = m_Collider != null && m_Collider.GetComponent<TimelineTrigger>() != null;
-        using (new EditorGUI.DisabledScope(m_Timeline == null || m_Collider == null))
-            if (GUILayout.Button(existing ? "Update trigger" : "Set up trigger", GUILayout.Height(28))) Apply();
+        using (new EditorGUI.DisabledScope(!HasTargets || m_Collider == null))
+            if (GUILayout.Button(existing ? "Update zone" : "Set up zone", GUILayout.Height(28))) Apply();
         if (!string.IsNullOrEmpty(m_Message)) EditorGUILayout.HelpBox(m_Message, MessageType.Info);
 
-        // Triggers already in the scene
-        var all = FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).OrderBy(t => t.name).ToArray();
+        // Zones already in the scene
+        var all = FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).OrderBy(t => t.zoneType).ThenBy(t => t.name).ToArray();
         EditorGUILayout.Space(8);
-        GUILayout.Label("Triggers in this scene (" + all.Length + ")", EditorStyles.boldLabel);
+        GUILayout.Label("Zones in this scene (" + all.Length + ")", EditorStyles.boldLabel);
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         foreach (var t in all)
             using (new EditorGUILayout.HorizontalScope())
             {
-                string info = (t.timeline != null ? t.timeline.name : "no Timeline") + " · " + (t.loops == 0 ? "loops" : t.loops + "×");
+                var names = t.Timelines.Select(d => d.name).Concat(t.Animators.Select(x => x.animator.name)).ToArray();
+                bool start = t.zoneType == TimelineTrigger.ZoneType.Start;
+                string info = (start ? "▶ " : "■ ") + (names.Length > 0 ? string.Join(", ", names) : "no Timeline") + (start ? " · " + (t.loops == 0 ? "loops" : t.loops + "×") : "");
                 GUILayout.Label(new GUIContent(t.name + "  →  " + info, "Select it to edit its settings here."), GUILayout.MinWidth(100));
                 if (GUILayout.Button("Select", GUILayout.Width(60))) { Selection.activeGameObject = t.gameObject; EditorGUIUtility.PingObject(t.gameObject); }
             }
         EditorGUILayout.EndScrollView();
     }
+
+    /// <summary>The trigger/bool parameters or state names of the Animator's controller, for the name pop-up.</summary>
+    static string[] NameOptions(Animator animator, TimelineTrigger.AnimatorDo action)
+    {
+        var rac = animator != null ? animator.runtimeAnimatorController : null;
+        if (rac is AnimatorOverrideController ov) rac = ov.runtimeAnimatorController;
+        var ac = rac as UnityEditor.Animations.AnimatorController;
+        if (ac == null) return null;
+        if (action == TimelineTrigger.AnimatorDo.PlayState)
+        {
+            var names = new List<string>();
+            void Add(UnityEditor.Animations.AnimatorStateMachine sm)
+            {
+                foreach (var st in sm.states) names.Add(st.state.name);
+                foreach (var sub in sm.stateMachines) Add(sub.stateMachine);
+            }
+            foreach (var layer in ac.layers) Add(layer.stateMachine);
+            return names.Distinct().ToArray();
+        }
+        var type = action == TimelineTrigger.AnimatorDo.FireTrigger ? AnimatorControllerParameterType.Trigger : AnimatorControllerParameterType.Bool;
+        return ac.parameters.Where(p => p.type == type).Select(p => p.name).ToArray();
+    }
+
+    static IEnumerable<TimelineTrigger> StartZones() =>
+        FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(z => z.zoneType == TimelineTrigger.ZoneType.Start);
 
     static void SelectButton(Object o)
     {
@@ -113,24 +229,25 @@ public class TimelineTriggerWindow : EditorWindow
 
     void CreateBox()
     {
-        var go = new GameObject("Trigger - " + m_Timeline.name);
+        Component first = Chosen.Any() ? (Component)Chosen.First() : ChosenAnimators.First().animator;
+        var go = new GameObject((IsStart ? "Start - " : "Stop - ") + first.name);
         var box = go.AddComponent<BoxCollider>();
         box.isTrigger = true;
         box.size = new Vector3(2f, 2.5f, 2f);
         box.center = new Vector3(0, 1.25f, 0);
         var sv = SceneView.lastActiveSceneView;
-        Vector3 pos = m_Timeline.transform.position;
+        Vector3 pos = first.transform.position;
         if (sv != null)
         {
             var cam = sv.camera.transform;
             pos = cam.position + Vector3.ProjectOnPlane(cam.forward, Vector3.up).normalized * 4f;
-            pos.y = Physics.Raycast(pos + Vector3.up, Vector3.down, out var hit, 50f) ? hit.point.y : m_Timeline.transform.position.y;
+            pos.y = Physics.Raycast(pos + Vector3.up, Vector3.down, out var hit, 50f) ? hit.point.y : first.transform.position.y;
         }
         go.transform.position = pos;
         Undo.RegisterCreatedObjectUndo(go, "Create trigger box");
         m_Collider = box;
         Selection.activeGameObject = go;
-        m_Message = "Box created. Move and scale it, then press Set up trigger.";
+        m_Message = "Box created. Move and scale it, then press Set up zone.";
     }
 
     void Apply()
@@ -140,20 +257,28 @@ public class TimelineTriggerWindow : EditorWindow
         if (t == null) t = Undo.AddComponent<TimelineTrigger>(go);
         Undo.RecordObject(t, "Timeline trigger");
         Undo.RecordObject(m_Collider, "Timeline trigger");
-        Undo.RecordObject(m_Timeline, "Timeline trigger");
-        t.timeline = m_Timeline;
+        var list = Chosen.ToList();
+        t.zoneType = m_Type;
+        t.timelines = list;
+        t.animators = ChosenAnimators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
         t.loops = m_Loops;
         t.playAgain = m_PlayAgain;
         t.hiddenUntilTriggered = m_Hidden;
         t.atTheEnd = m_End;
+        t.whenStopped = m_WhenStopped;
         m_Collider.isTrigger = true;
-        m_Timeline.playOnAwake = false;
+        if (IsStart)
+            foreach (var d in list) { Undo.RecordObject(d, "Timeline trigger"); d.playOnAwake = false; EditorUtility.SetDirty(d); }
         EditorUtility.SetDirty(t);
-        EditorUtility.SetDirty(m_Timeline);
         EditorSceneManager.MarkSceneDirty(go.scene);
 
-        int other = FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).Count(x => x != t && x.timeline == m_Timeline);
-        m_Message = "'" + go.name + "' plays '" + m_Timeline.name + "' " + (m_Loops == 0 ? "in a loop" : m_Loops == 1 ? "once" : m_Loops + " times") +
-                    ". Play on Awake was turned off on the Timeline." + (other > 0 ? "\nNote: " + other + " other trigger(s) also play this Timeline." : "");
+        string names = string.Join(", ", list.Select(d => "'" + d.name + "'").Concat(t.animators.Select(a => "'" + a.animator.name + "' (" + k_DoNames[(int)a.action].ToLower() + (a.action == TimelineTrigger.AnimatorDo.SwitchOff ? "" : " " + a.name) + ")")));
+        if (IsStart && list.Count > 0)
+        {
+            int other = StartZones().Count(x => x != t && x.Timelines.Any(list.Contains));
+            m_Message = "'" + go.name + "' plays " + names + " " + (m_Loops == 0 ? "in a loop" : m_Loops == 1 ? "once" : m_Loops + " times") +
+                        ". Play on Awake was turned off." + (other > 0 ? "\nNote: " + other + " other Start zone(s) also play some of these Timelines." : "");
+        }
+        else m_Message = "'" + go.name + "' " + (IsStart ? "starts " : "stops ") + names + ".";
     }
 }
