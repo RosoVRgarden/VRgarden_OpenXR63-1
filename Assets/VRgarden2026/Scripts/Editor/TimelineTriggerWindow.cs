@@ -72,7 +72,7 @@ public class TimelineTriggerWindow : EditorWindow
     void OnGUI()
     {
         GUILayout.Label("Timeline Trigger Zone", VRgardenStyles.Title);
-        GUILayout.Label("Walk into the zone to start or stop Timelines and Animators. Characters don't animate while they wait.", VRgardenStyles.Subtitle);
+        GUILayout.Label("Walk into the zone to start or stop timeline(s), animator(s) and/or event(s).", VRgardenStyles.Subtitle);
         GUILayout.Space(10);   // space between heading and body
 
         // Type
@@ -82,7 +82,7 @@ public class TimelineTriggerWindow : EditorWindow
         GUILayout.Space(6);
 
         // Timelines
-        GUILayout.Label(new GUIContent(IsStart ? "Timelines to play" : "Timelines to stop", "The objects with a Playable Director (drag them from the Hierarchy). One zone can control several."), EditorStyles.boldLabel);
+        GUILayout.Label(new GUIContent("Timeline(s)", "The objects with a Playable Director (drag them from the Hierarchy). One zone can control several."), EditorStyles.boldLabel);
         GUILayout.Space(4);
         for (int i = 0; i < m_Timelines.Count; i++)
             using (new EditorGUILayout.HorizontalScope())
@@ -102,7 +102,7 @@ public class TimelineTriggerWindow : EditorWindow
 
         // Animators (animations without a Timeline)
         GUILayout.Space(6);
-        GUILayout.Label(new GUIContent("Animators", "Animations without a Timeline (an Animator Controller): fire a trigger, play a state, set a bool, or switch the Animator off."), EditorStyles.boldLabel);
+        GUILayout.Label(new GUIContent("Animator(s)", "Animations without a Timeline (an Animator Controller): fire a trigger, play a state, set a bool, or switch the Animator off."), EditorStyles.boldLabel);
         GUILayout.Space(4);
         for (int i = 0; i < m_Animators.Count; i++)
         {
@@ -136,6 +136,21 @@ public class TimelineTriggerWindow : EditorWindow
         if (GUILayout.Button(new GUIContent("+ Add an Animator", "An Animator (e.g. a door or an object with an Animator Controller) for the same zone."), GUILayout.Width(130)))
             m_Animators.Add(new TimelineTrigger.AnimatorAction());
 
+        // Event: call functions on any object
+        GUILayout.Space(6);
+        GUILayout.Label(new GUIContent("Event(s)", "Call a function on any object when the player walks in: press +, drag the object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script)."), EditorStyles.boldLabel);
+        GUILayout.Space(4);
+        var zone = m_Collider != null ? m_Collider.GetComponent<TimelineTrigger>() : null;
+        if (zone != null)
+        {
+            // Edits the zone directly (saved straight away, Undo works).
+            var so = new SerializedObject(zone);
+            so.Update();
+            EditorGUILayout.PropertyField(so.FindProperty("whenPlayerEntersZone"), new GUIContent("When the player walks in"));
+            so.ApplyModifiedProperties();
+        }
+        else EditorGUILayout.LabelField("   Press Set up zone first, then add functions here.", EditorStyles.miniLabel);
+
         GUILayout.Space(12);
         GUILayout.Label(new GUIContent("Trigger zone", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger."), EditorStyles.boldLabel);
         using (new EditorGUILayout.HorizontalScope())
@@ -146,7 +161,7 @@ public class TimelineTriggerWindow : EditorWindow
         if (m_Collider == null)
             GUILayout.Space(6);
         if (m_Collider == null)
-            using (new EditorGUI.DisabledScope(!HasTargets))
+            using (new EditorGUI.DisabledScope(false))
                 if (GUILayout.Button(new GUIContent("Create a trigger box", "A 2 × 2.5 × 2 m box on the floor in front of the Scene view camera. Move and scale it where the player should walk in.")))
                     CreateBox();
 
@@ -170,7 +185,7 @@ public class TimelineTriggerWindow : EditorWindow
 
         EditorGUILayout.Space(14);
         bool existing = m_Collider != null && m_Collider.GetComponent<TimelineTrigger>() != null;
-        using (new EditorGUI.DisabledScope(!HasTargets || m_Collider == null))
+        using (new EditorGUI.DisabledScope(m_Collider == null))
             if (GUILayout.Button(existing ? "Update zone" : "Set up zone", GUILayout.Height(28))) Apply();
         if (!string.IsNullOrEmpty(m_Message)) EditorGUILayout.HelpBox(m_Message, MessageType.Info);
 
@@ -229,19 +244,19 @@ public class TimelineTriggerWindow : EditorWindow
 
     void CreateBox()
     {
-        Component first = Chosen.Any() ? (Component)Chosen.First() : ChosenAnimators.First().animator;
-        var go = new GameObject((IsStart ? "Start - " : "Stop - ") + first.name);
+        Component first = Chosen.Any() ? (Component)Chosen.First() : ChosenAnimators.Any() ? ChosenAnimators.First().animator : null;
+        var go = new GameObject((IsStart ? "Start" : "Stop") + (first != null ? " - " + first.name : " zone"));
         var box = go.AddComponent<BoxCollider>();
         box.isTrigger = true;
         box.size = new Vector3(2f, 2.5f, 2f);
         box.center = new Vector3(0, 1.25f, 0);
         var sv = SceneView.lastActiveSceneView;
-        Vector3 pos = first.transform.position;
+        Vector3 pos = first != null ? first.transform.position : Vector3.zero;
         if (sv != null)
         {
             var cam = sv.camera.transform;
             pos = cam.position + Vector3.ProjectOnPlane(cam.forward, Vector3.up).normalized * 4f;
-            pos.y = Physics.Raycast(pos + Vector3.up, Vector3.down, out var hit, 50f) ? hit.point.y : first.transform.position.y;
+            pos.y = Physics.Raycast(pos + Vector3.up, Vector3.down, out var hit, 50f) ? hit.point.y : pos.y;
         }
         go.transform.position = pos;
         Undo.RegisterCreatedObjectUndo(go, "Create trigger box");
@@ -279,6 +294,7 @@ public class TimelineTriggerWindow : EditorWindow
             m_Message = "'" + go.name + "' plays " + names + " " + (m_Loops == 0 ? "in a loop" : m_Loops == 1 ? "once" : m_Loops + " times") +
                         ". Play on Awake was turned off." + (other > 0 ? "\nNote: " + other + " other Start zone(s) also play some of these Timelines." : "");
         }
-        else m_Message = "'" + go.name + "' " + (IsStart ? "starts " : "stops ") + names + ".";
+        else if (names.Length > 0) m_Message = "'" + go.name + "' " + (IsStart ? "starts " : "stops ") + names + ".";
+        else m_Message = "'" + go.name + "' is set up. Add the functions to call under Event.";
     }
 }

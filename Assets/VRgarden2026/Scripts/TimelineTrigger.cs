@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.Playables;
 
 /// <summary>
@@ -8,7 +9,7 @@ using UnityEngine.Playables;
 ///  • Start zone: plays its Timelines (a set number of loops), then hides or freezes the characters.
 ///  • Stop zone: stops its Timelines straight away.
 /// One zone can control several Timelines, and also Animators (fire a trigger, play a state, set a bool),
-/// for animations that don't use a Timeline. Until a Timeline plays, and after it ends, its characters'
+/// for animations that don't use a Timeline, and call functions on any object (When the player walks in). Until a Timeline plays, and after it ends, its characters'
 /// Animators are switched off (or the characters hidden), so they cost nothing while nobody is watching.
 /// Set it up with Tools › Animation › Timeline Trigger Zone, or add it to any object with a collider.
 /// </summary>
@@ -36,6 +37,8 @@ public class TimelineTrigger : MonoBehaviour
     public List<PlayableDirector> timelines = new List<PlayableDirector>();
     [Tooltip("Animators (animations without a Timeline) this zone controls.")]
     public List<AnimatorAction> animators = new List<AnimatorAction>();
+    [Tooltip("Functions called when the player walks in: drag an object, then choose one of its functions (e.g. a light's SetActive, an AudioSource's Play, your own script).")]
+    public UnityEvent whenPlayerEntersZone = new UnityEvent();
     [SerializeField, HideInInspector] PlayableDirector timeline;   // older single-Timeline zones: moved into the list
     [Tooltip("Tag of the object that counts as the player (the XR Origin).")]
     public string playerTag = "Player";
@@ -82,7 +85,7 @@ public class TimelineTrigger : MonoBehaviour
         rb.useGravity = false;
         var r = GetComponent<Renderer>();
         if (r != null) r.enabled = false;                              // the zone is invisible
-        if (!Timelines.Any() && !Animators.Any()) { Debug.LogWarning(name + ": no Timeline or Animator to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
+        if (!Timelines.Any() && !Animators.Any() && whenPlayerEntersZone.GetPersistentEventCount() == 0) { Debug.LogWarning(name + ": no Timeline or Animator to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
         if (zoneType == ZoneType.Start)
             foreach (var t in Timelines) TimelineRunner.For(t);       // takes the Timelines over (no Play on Awake)
     }
@@ -100,10 +103,12 @@ public class TimelineTrigger : MonoBehaviour
         {
             foreach (var t in Timelines) TimelineRunner.For(t).Stop((TimelineRunner.EndAction)whenStopped);
             RunAnimators();
+            whenPlayerEntersZone.Invoke();
             return;
         }
         if (m_Played && !playAgain) return;
         RunAnimators();
+        whenPlayerEntersZone.Invoke();
         bool any = false;
         foreach (var t in Timelines)
         {
@@ -112,7 +117,7 @@ public class TimelineTrigger : MonoBehaviour
             r.Play(loops, (TimelineRunner.EndAction)atTheEnd);
             any = true;
         }
-        if (any || Animators.Any()) m_Played = true;
+        if (any || Animators.Any() || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
     }
 
     void RunAnimators()
