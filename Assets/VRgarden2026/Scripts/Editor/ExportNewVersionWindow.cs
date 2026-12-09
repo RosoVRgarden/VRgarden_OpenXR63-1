@@ -52,7 +52,7 @@ public class ExportNewVersionWindow : EditorWindow
             if (GUILayout.Button("All", GUILayout.Width(40))) m_Entries.ForEach(e => e.include = true);
             if (GUILayout.Button("None", GUILayout.Width(45))) m_Entries.ForEach(e => e.include = false);
         }
-        EditorGUILayout.LabelField(new GUIContent("Never exported: scenes, baked lighting, samples.", "Scenes (.unity), LightingData, lightmaps and reflection probe images belong to a scene, so the students' scenes stay as they are."), EditorStyles.miniLabel);
+        EditorGUILayout.LabelField(new GUIContent("Never exported: scenes, baked lighting, samples, VRgarden Animations.", "Scenes (.unity), LightingData, lightmaps and reflection probe images belong to a scene, so the students' scenes stay as they are. The VRgarden Animations folder is never included, not even when something uses its clips."), EditorStyles.miniLabel);
 
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         string folder = null;
@@ -122,6 +122,7 @@ public class ExportNewVersionWindow : EditorWindow
         if (ext == ".unity" || ext == ".unitypackage") return true;                   // scenes, packages
         if (name == "LightingData.asset" || name.StartsWith("Lightmap-") || name.StartsWith("ReflectionProbe-")) return true; // baked lighting of a scene
         if (path.Contains("/Samples/") || path.StartsWith("Assets/UnityPackages/")) return true;
+        if (path == "Assets/VRgarden Animations" || path.StartsWith("Assets/VRgarden Animations/")) return true;   // animation library: too big, shared separately
         if (AssetDatabase.AssetPathToGUID(path) == "") return true;                        // not an asset Unity knows
         return false;
     }
