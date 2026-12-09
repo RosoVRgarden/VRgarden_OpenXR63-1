@@ -184,11 +184,19 @@ public class FixUnrealAnimationWindow : EditorWindow
         var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         int clips = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Count(c => !c.name.StartsWith("__preview__"));
         var names = root != null ? new HashSet<string>(root.GetComponentsInChildren<Transform>(true).Select(t => t.name.ToLowerInvariant())) : new HashSet<string>();
-        bool unreal = names.Contains("pelvis") && names.Contains("spine_01") && (names.Contains("thigh_l") || names.Contains("thigh_r"));
+        // Bone names may carry an exporter prefix, e.g. "rig_Manny1:pelvis": compare the part after the last ':'.
+        var bare = new HashSet<string>(names.Select(n => n.Substring(n.LastIndexOf(':') + 1)));
+        bool unreal = bare.Contains("pelvis") && bare.Contains("spine_01") && (bare.Contains("thigh_l") || bare.Contains("thigh_r"));
         bool mixamo = !unreal && names.Any(n => k_Mixamo.IsMatch(n));
         bool hasMesh = root != null && root.GetComponentInChildren<SkinnedMeshRenderer>(true) != null;
         var it = new Item { path = path, clips = clips, include = true, skeleton = unreal ? "Unreal" : mixamo ? "Mixamo" : null };
         if (!unreal && !mixamo) { it.state = State.NotSupported; it.info = "not an Unreal or Mixamo skeleton"; }
+        else if (imp.animationType == ModelImporterAnimationType.Human && !hasMesh && (clips == 0 || BrokenAvatar(imp, path)))
+        {
+            // Humanoid, but its avatar is missing or copied from another skeleton that doesn't match: Unity imports no animation.
+            it.state = State.NeedsFix;
+            it.info = it.skeleton + " · Humanoid, wrong avatar (no animation) → fix";
+        }
         else if (imp.animationType == ModelImporterAnimationType.Human)
         {
             var av = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
@@ -200,6 +208,31 @@ public class FixUnrealAnimationWindow : EditorWindow
         return it;
     }
 
+    static bool BrokenAvatar(ModelImporter imp, string path)
+    {
+        if (imp.avatarSetup == ModelImporterAvatarSetup.CopyFromOther)
+            return imp.sourceAvatar == null || !imp.sourceAvatar.isValid || !imp.sourceAvatar.isHuman;
+        var av = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
+        return av == null || !av.isValid;
+    }
+
+    // Root motion, loop and a readable name for each clip of the file.
+    void SetUpClips(ModelImporter imp, string path, ModelImporterClipAnimation[] clips)
+    {
+        string file = System.IO.Path.GetFileNameWithoutExtension(path);
+        foreach (var c in clips)
+        {
+            c.lockRootRotation = m_BakeRotation; c.keepOriginalOrientation = true;
+            c.lockRootHeightY = m_BakeY; c.keepOriginalPositionY = true;
+            c.lockRootPositionXZ = m_BakeXZ; c.keepOriginalPositionXZ = true;
+            string n = (c.name + " " + file).ToLowerInvariant();
+            if (m_LoopCycles && k_LoopWords.Any(n.Contains)) c.loopTime = true;
+            // Unreal exports often name the clip "Take 001": use the file name instead (easier to find on the Timeline).
+            if (clips.Length == 1 && c.name.StartsWith("Take ")) c.name = file;
+        }
+        imp.clipAnimations = clips;
+    }
+
     // ------------------------------------------------------------------ fix
 
     void Fix()
@@ -208,6 +241,7 @@ public class FixUnrealAnimationWindow : EditorWindow
         m_Undo.Clear();
         int ok = 0;
         var problems = new List<string>();
+        var secondPass = new List<string>();
         try
         {
             AssetDatabase.StartAssetEditing();
@@ -219,16 +253,10 @@ public class FixUnrealAnimationWindow : EditorWindow
                 m_Undo[it.path] = imp.animationType;
                 imp.animationType = ModelImporterAnimationType.Human;
                 imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;   // Unity maps Unreal and Mixamo bone names by itself
+                imp.sourceAvatar = null;
                 var clips = imp.clipAnimations.Length > 0 ? imp.clipAnimations : imp.defaultClipAnimations;
-                foreach (var c in clips)
-                {
-                    c.lockRootRotation = m_BakeRotation; c.keepOriginalOrientation = true;
-                    c.lockRootHeightY = m_BakeY; c.keepOriginalPositionY = true;
-                    c.lockRootPositionXZ = m_BakeXZ; c.keepOriginalPositionXZ = true;
-                    string n = (c.name + " " + System.IO.Path.GetFileNameWithoutExtension(it.path)).ToLowerInvariant();
-                    if (m_LoopCycles && k_LoopWords.Any(n.Contains)) c.loopTime = true;
-                }
-                imp.clipAnimations = clips;
+                if (clips.Length == 0) secondPass.Add(it.path);   // a broken import lists no clips yet: set them up after re-importing
+                else SetUpClips(imp, it.path, clips);
                 imp.SaveAndReimport();
             }
         }
@@ -236,6 +264,14 @@ public class FixUnrealAnimationWindow : EditorWindow
         {
             AssetDatabase.StopAssetEditing();
             EditorUtility.ClearProgressBar();
+        }
+        foreach (var path in secondPass)
+        {
+            var imp = (ModelImporter)AssetImporter.GetAtPath(path);
+            var clips = imp.defaultClipAnimations;
+            if (clips.Length == 0) continue;
+            SetUpClips(imp, path, clips);
+            imp.SaveAndReimport();
         }
 
         foreach (var it in targets)
