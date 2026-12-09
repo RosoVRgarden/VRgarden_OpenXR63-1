@@ -55,10 +55,23 @@ public class TimelineOffsetEditor : EditorWindow
     /// Use the object selected in the Hierarchy: find the character (the selected object or one of its
     /// parents) that is bound to an Animation Track, and the Timeline / Playable Director that animates it.
     /// </summary>
-    void FillFromSelection()
+    // Selecting a character in the Hierarchy (or any part of it) switches the tool to that character.
+    // Other objects (a chair, a light…) are ignored, so the current character stays.
+    void OnSelectionChange()
     {
         var selected = Selection.activeGameObject;
-        if (selected == null) return;
+        if (selected == null || EditorUtility.IsPersistent(selected)) return;
+        if (m_Character != null && selected.transform.IsChildOf(m_Character.transform)) return;   // same character
+        if (FillFromSelection(true)) Repaint();
+    }
+
+    bool FillFromSelection() => FillFromSelection(false);
+
+    /// <param name="onlyAnimated">True: only a character that a Timeline animates (nothing changes otherwise).</param>
+    bool FillFromSelection(bool onlyAnimated)
+    {
+        var selected = Selection.activeGameObject;
+        if (selected == null) return false;
 
         var directors = Object.FindObjectsByType<PlayableDirector>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                               .Where(d => d.playableAsset is TimelineAsset).ToList();
@@ -83,15 +96,18 @@ public class TimelineOffsetEditor : EditorWindow
                             ((TimelineAsset)o.playableAsset).GetOutputTracks().OfType<AnimationTrack>().Any(tr =>
                             { var ob = o.GetGenericBinding(tr); return (ob is GameObject og ? og : ob is Component oc ? oc.gameObject : null) == boundGo; }))
                             .Select(o => (TimelineAsset)o.playableAsset).Distinct().ToList();
-                        return;
+                        SceneView.RepaintAll();
+                        return true;
                     }
                 }
             }
         }
 
-        // 2. Not found in any timeline: still use it as the character.
+        // 2. Not found in any timeline: still use it as the character (only when asked with Use Selected).
+        if (onlyAnimated) return false;
         m_Character = selected;
         m_OtherTimelines = null;
+        return true;
     }
 
     void OnDisable()
