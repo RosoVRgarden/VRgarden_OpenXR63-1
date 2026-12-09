@@ -131,17 +131,18 @@ public class ModelLightmapCheckWindow : EditorWindow
     void OnGUI()
     {
         InitStyles();
+        VRgardenStyles.Banner("Lightmap Model Check", "Is this model ready for baked lighting?");
         using (new EditorGUILayout.HorizontalScope())
         {
-            GUILayout.Label("Lightmap Model Check", m_Title);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button(new GUIContent("Guide", "Open the VRgarden Troubleshooting page (wiki)"), EditorStyles.miniButton, GUILayout.Width(55)))
                 Application.OpenURL(k_GuideUrl);
             if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55)))
                 Analyse();
         }
-        GUILayout.Space(8);   // space between heading and body
+        GUILayout.Space(2);
 
+        VRgardenStyles.BeginSection("Model", "Select an FBX in the Project window, or an instance of it in the scene.");
         using (new EditorGUILayout.HorizontalScope())
         {
             EditorGUI.BeginChangeCheck();
@@ -161,11 +162,11 @@ public class ModelLightmapCheckWindow : EditorWindow
             Legend(Level.Info, "info");
             GUILayout.FlexibleSpace();
         }
+        VRgardenStyles.EndSection();
 
         if (m_Model == null)
         {
-            EditorGUILayout.Space(8);
-            EditorGUILayout.LabelField("Select an FBX in the Project window, or an instance of it in the scene.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.HelpBox("Select an FBX in the Project window, or an instance of it in the scene.", MessageType.Info);
             return;
         }
         if (m_Sections == null) Analyse();
@@ -174,9 +175,9 @@ public class ModelLightmapCheckWindow : EditorWindow
         foreach (var s in m_Sections)
         {
             if (s.rows.Count == 0) continue;
-            EditorGUILayout.Space(6);
-            GUILayout.Label(s.title, EditorStyles.boldLabel);
-            foreach (var r in s.rows.ToArray()) DrawRow(r);
+            if (VRgardenStyles.BeginFoldSection("LightmapCheck.Fold." + s.title, s.title))
+                foreach (var r in s.rows.ToArray()) DrawRow(r);
+            VRgardenStyles.EndSection();
         }
         EditorGUILayout.Space(8);
         EditorGUILayout.EndScrollView();

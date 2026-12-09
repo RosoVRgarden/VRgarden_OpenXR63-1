@@ -69,9 +69,8 @@ public class WalkPathWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Walk Path", VRgardenStyles.Title);
-        GUILayout.Label("The character walks along a spline, facing the way it goes, while its Timeline plays.", VRgardenStyles.Subtitle);
-        GUILayout.Space(10);   // space between heading and body
+        VRgardenStyles.Banner("Walk Path", "The character walks along a spline, facing the way it goes, while its Timeline plays.");
+        VRgardenStyles.BeginSection("Character", "The character that walks, and the Timeline that makes it walk.");
 
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -85,6 +84,9 @@ public class WalkPathWindow : EditorWindow
         }
         var trigger = m_Timeline != null ? FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(t => t.zoneType == TimelineTrigger.ZoneType.Start && t.Timelines.Contains(m_Timeline)) : null;
         EditorGUILayout.LabelField("   " + (m_Timeline == null ? "No Timeline: walks as soon as the game starts." : trigger != null ? "Started by the zone '" + trigger.name + "'." : "No trigger zone plays this Timeline yet."), EditorStyles.miniLabel);
+        VRgardenStyles.EndSection();
+
+        VRgardenStyles.BeginSection("Path", "The spline to walk along, and how fast.");
 
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -96,7 +98,7 @@ public class WalkPathWindow : EditorWindow
                 if (GUILayout.Button(new GUIContent("Create a path", "A straight 4 m spline starting at the character. Select it and use the Spline tool (Scene view toolbar) to move points and add new ones.")))
                     CreatePath();
 
-        EditorGUILayout.Space(6);
+        EditorGUILayout.Space(4);
         using (new EditorGUILayout.HorizontalScope())
         {
             m_Speed = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Walk speed (m/s)", "Match the walking animation so the feet don't slide.\n0 = the walk is spread over the Timeline's playback."), m_Speed));
@@ -112,8 +114,9 @@ public class WalkPathWindow : EditorWindow
                 m_LogBumps = EditorGUILayout.ToggleLeft(new GUIContent("Log bumps in the Console", "While playing, writes 'Character bumps into …' for everything the sensor touches (and why it is ignored, if it is). Click the message to select the object."), m_LogBumps);
             }
         DrawInfo(trigger);
+        VRgardenStyles.EndSection();
 
-        EditorGUILayout.Space(6);
+        EditorGUILayout.Space(4);
         bool existing = m_Character != null && m_Character.GetComponent<WalkPath>() != null;
         using (new EditorGUI.DisabledScope(m_Character == null || m_Path == null || (m_Speed <= 0f && m_Timeline == null)))
             if (GUILayout.Button(existing ? "Update walk" : "Set up walk", GUILayout.Height(28))) Apply();
@@ -122,8 +125,8 @@ public class WalkPathWindow : EditorWindow
 
         // Walks already in the scene
         var all = FindObjectsByType<WalkPath>(FindObjectsInactive.Include, FindObjectsSortMode.None).OrderBy(w => w.name).ToArray();
-        EditorGUILayout.Space(8);
-        GUILayout.Label("Walk paths in this scene (" + all.Length + ")", EditorStyles.boldLabel);
+        EditorGUILayout.Space(6);
+        VRgardenStyles.BeginSection("Walk paths in this scene (" + all.Length + ")", null, GUILayout.ExpandHeight(true));
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         foreach (var w in all)
             using (new EditorGUILayout.HorizontalScope())
@@ -133,6 +136,7 @@ public class WalkPathWindow : EditorWindow
                 if (GUILayout.Button("Select", GUILayout.Width(60))) { Selection.activeGameObject = w.gameObject; EditorGUIUtility.PingObject(w.gameObject); }
             }
         EditorGUILayout.EndScrollView();
+        VRgardenStyles.EndSection();
     }
 
     void DrawInfo(TimelineTrigger trigger)

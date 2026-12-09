@@ -102,9 +102,9 @@ public class LightingCheckReport
             Analyse();
         }
 
+        VRgardenStyles.Banner("Lighting Check", "The scene's lights, baking and settings, checked for VR.");
         using (new EditorGUILayout.HorizontalScope())
         {
-            GUILayout.Label("Lighting Check", m_Title);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button(new GUIContent("VR safe", "Open the VRgarden wiki page Light Settings: the recommended values used in the VR safe section"), EditorStyles.miniButton, GUILayout.Width(55)))
                 Application.OpenURL("https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Light-Settings");
@@ -113,8 +113,9 @@ public class LightingCheckReport
             if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55)))
                 Analyse();
         }
-        GUILayout.Space(8);   // space between heading and body
+        GUILayout.Space(2);
 
+        VRgardenStyles.BeginSection("Summary");
         using (new EditorGUILayout.HorizontalScope())
         {
             Legend(Level.Good, "fine");
@@ -129,9 +130,9 @@ public class LightingCheckReport
         int warn = m_Sections.Sum(s => s.rows.Count(r => r.level == Level.Warn));
         EditorGUILayout.LabelField(bad + warn == 0 ? "No issues found" : $"{bad} problem{(bad == 1 ? "" : "s")} · {warn} to check",
             EditorStyles.miniLabel);
+        VRgardenStyles.EndSection();
 
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
-        EditorGUILayout.Space(4);
         foreach (var s in m_Sections)
             DrawSection(s);
         EditorGUILayout.Space(8);
@@ -142,18 +143,11 @@ public class LightingCheckReport
     void DrawSection(Section s)
     {
         if (s.rows.Count == 0) return;
-        string key = "LightingCheck.Fold." + s.title;
         int warnings = s.rows.Count(r => r.level == Level.Warn || r.level == Level.Bad);
         string title = s.title + (warnings > 0 ? $"   ({warnings} to check)" : "");
-
-        bool open = SessionState.GetBool(key, true);
-        bool newOpen = EditorGUILayout.Foldout(open, title, true, m_SectionTitle);
-        if (newOpen != open) SessionState.SetBool(key, newOpen);
-        if (!newOpen) return;
-
-        using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+        if (VRgardenStyles.BeginFoldSection("LightingCheck.Fold." + s.title, title))
             foreach (var r in s.rows) DrawRow(r);
-        EditorGUILayout.Space(4);
+        VRgardenStyles.EndSection();
     }
 
     void Legend(Level l, string text)

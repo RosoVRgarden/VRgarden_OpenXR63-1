@@ -28,6 +28,10 @@ public class SoundBrowserWindow : EditorWindow
     Vector2 m_Scroll;
     Sound m_DragSound, m_Selected;   // m_Selected: the last sound clicked
     GameObject m_Target;
+    const string k_PrefTarget = "VRgarden.SoundBrowser.TargetLufs";
+    float m_TargetLufs = -16f;
+    string m_NormMessage = "";
+    readonly Dictionary<string, string> m_Measured = new Dictionary<string, string>();   // path → "−31.2 LUFS · peak −12.0 dB"
     Vector2 m_DragStart;
 
     [MenuItem("Tools/Audio/Sound Browser", false, 1003)]
@@ -40,6 +44,7 @@ public class SoundBrowserWindow : EditorWindow
     void OnEnable()
     {
         m_Folder = FindDefaultFolder();
+        m_TargetLufs = EditorPrefs.GetFloat(k_PrefTarget, -16f);
         Scan();
         EditorApplication.update += WatchPreview;
     }
@@ -71,12 +76,10 @@ public class SoundBrowserWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Sound Browser", VRgardenStyles.Title);
-        GUILayout.Label("Click a sound to hear it, click again to stop. Drag it onto an object to give it an Audio Source.", VRgardenStyles.Subtitle);
-        GUILayout.Space(10);   // space between heading and body
+        VRgardenStyles.Banner("Sound Browser", "Click a sound to hear it, click again to stop. Drag it onto an object to give it an Audio Source.");
 
-        GUILayout.Label(new GUIContent("Import Folder", "The folder whose sounds are listed below. Drag a folder from the Project window, or pick one."), EditorStyles.boldLabel);
-        GUILayout.Space(4);
+        using (VRgardenStyles.Section("Import Folder", "The folder whose sounds are listed below. Drag a folder from the Project window, or pick one."))
+        {
         using (new EditorGUILayout.HorizontalScope())
         {
             EditorGUI.BeginChangeCheck();
@@ -98,11 +101,13 @@ public class SoundBrowserWindow : EditorWindow
             using (new EditorGUI.DisabledScope(m_Playing == null))
                 if (GUILayout.Button(new GUIContent("■ Stop", "Stop the sound playing."), GUILayout.Width(60))) StopPreview();
         }
-        GUILayout.Space(12);   // space after the folder
+        }
 
         DrawMakeSource();
-        GUILayout.Space(12);
+        DrawNormalise();
 
+        using (VRgardenStyles.Section("Sounds", "Click a sound to hear it, click again to stop. Drag it onto an object to give it an Audio Source. Double-click: show it in the Project window.", GUILayout.ExpandHeight(true)))
+        {
         m_Search = EditorGUILayout.TextField(new GUIContent("Search", "Words in the sound's name, e.g. 'forest bird'. All words must match."), m_Search, EditorStyles.toolbarSearchField);
         EditorGUILayout.LabelField(m_Status, EditorStyles.miniLabel);
 
@@ -131,6 +136,7 @@ public class SoundBrowserWindow : EditorWindow
             EditorGUILayout.HelpBox(m_Folder == null ? "No 'VRgarden Sounds' folder in Assets. Drag a folder into Folder." :
                                     m_Groups.Count == 0 ? "No sounds in this folder." : "Nothing matches '" + m_Search + "'.", MessageType.Info);
         EditorGUILayout.EndScrollView();
+        }
 
         HandleDragOut();
     }
@@ -167,8 +173,8 @@ public class SoundBrowserWindow : EditorWindow
 
     void DrawMakeSource()
     {
-        GUILayout.Label(new GUIContent("Make an Audio Source", "Click a sound below, then press the button: the sound goes into a ready-to-use 3D Audio Source (Play on Awake and Loop on, Output Master, Spatial Blend 1, Min/Max Distance 5/10 m)."), EditorStyles.boldLabel);
-        GUILayout.Space(4);
+        using (VRgardenStyles.Section("Make an Audio Source", "Click a sound below, then press the button: the sound goes into a ready-to-use 3D Audio Source (Play on Awake and Loop on, Output Master, Spatial Blend 1, Min/Max Distance 5/10 m)."))
+        {
         using (new EditorGUILayout.HorizontalScope())
         {
             m_Target = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Put on", "An object in the scene that gets the Audio Source (its Audio Source is reused if it has one). Empty: a new object in front of the Scene view camera."), m_Target, typeof(GameObject), true);
@@ -182,6 +188,7 @@ public class SoundBrowserWindow : EditorWindow
             string label = m_Selected == null ? "Click a sound below first" : "Make an Audio Source with '" + m_Selected.name + "'";
             if (GUILayout.Button(new GUIContent(label, "Play on Awake and Loop on, Output: Master, Spatial Blend 1 (3D), Min/Max Distance 5 / 10 m."), GUILayout.Height(26)))
                 MakeSource(m_Selected);
+        }
         }
     }
 
@@ -231,6 +238,86 @@ public class SoundBrowserWindow : EditorWindow
             if (g != null) return g;
         }
         return null;
+    }
+
+    // ------------------------------------------------------------------ normalise
+
+    void DrawNormalise()
+    {
+        using (VRgardenStyles.Section("Normalise", "Makes a sound as loud as the others. Loudness is measured the way the ear hears it (LUFS, the ITU-R BS.1770 / EBU R128 standard), " +
+            "silences are ignored, and the peak never goes above -1 dB, so nothing clips. A copy is saved ('_norm'); the original stays as it is."))
+        {
+        bool wav = m_Selected != null && m_Selected.path.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase);
+        if (m_Selected != null)
+        {
+            if (!wav) EditorGUILayout.LabelField("   Only .wav sounds can be normalised.", EditorStyles.miniLabel);
+            else
+            {
+                if (!m_Measured.TryGetValue(m_Selected.path, out var m)) m_Measured[m_Selected.path] = m = MeasureText(m_Selected.path);
+                EditorGUILayout.LabelField(new GUIContent("   " + m_Selected.name + ":  " + m, "LUFS: loudness as heard (-14 loud, -16 typical for games, -23 quiet). Peak: the loudest sample (0 dB = the maximum)."), EditorStyles.miniLabel);
+            }
+        }
+        EditorGUI.BeginChangeCheck();
+        m_TargetLufs = Mathf.Clamp(EditorGUILayout.FloatField(new GUIContent("Target loudness (LUFS)", "-16 suits most game sounds. Higher (e.g. -14) = louder, lower (e.g. -20) = quieter background."), m_TargetLufs), -40f, -6f);
+        if (EditorGUI.EndChangeCheck()) EditorPrefs.SetFloat(k_PrefTarget, m_TargetLufs);
+        GUILayout.Space(4);
+        using (new EditorGUI.DisabledScope(!wav))
+            if (GUILayout.Button(new GUIContent(m_Selected == null ? "Click a sound below first" : "Normalise '" + m_Selected.name + "' (save a copy)",
+                    "Saves '" + (m_Selected != null ? m_Selected.name : "name") + "_norm.wav' next to the original, with the same import settings."), GUILayout.Height(26)))
+                Normalise(m_Selected);
+        if (!string.IsNullOrEmpty(m_NormMessage)) EditorGUILayout.HelpBox(m_NormMessage, MessageType.Info);
+        }
+    }
+
+    static string MeasureText(string path)
+    {
+        try
+        {
+            var a = WavLoudness.Read(path);
+            WavLoudness.Measure(a, out var lufs, out var peak);
+            return double.IsNegativeInfinity(lufs) ? "silent" : lufs.ToString("0.0") + " LUFS · peak " + peak.ToString("0.0") + " dB";
+        }
+        catch (System.Exception e) { return "can't read: " + e.Message; }
+    }
+
+    void Normalise(Sound s)
+    {
+        try
+        {
+            EditorUtility.DisplayProgressBar("Normalise", s.name, 0.3f);
+            var a = WavLoudness.Read(s.path);
+            WavLoudness.Measure(a, out var lufs, out var peak);
+            if (double.IsNegativeInfinity(lufs)) { m_NormMessage = "'" + s.name + "' is silent: nothing to normalise."; return; }
+            double gain = WavLoudness.GainFor(lufs, peak, m_TargetLufs, -1.0, out bool limited);
+            if (System.Math.Abs(gain) < 0.1) { m_NormMessage = "'" + s.name + "' is already at " + lufs.ToString("0.0") + " LUFS: no change needed."; return; }
+            EditorUtility.DisplayProgressBar("Normalise", s.name, 0.7f);
+            WavLoudness.ApplyGain(a, gain);
+            string dir = Path.GetDirectoryName(s.path).Replace('\\', '/');
+            string outPath = AssetDatabase.GenerateUniqueAssetPath(dir + "/" + s.name + "_norm.wav");
+            WavLoudness.Write(outPath, a);
+            AssetDatabase.ImportAsset(outPath);
+            CopyImportSettings(s.path, outPath);
+            double result = lufs + gain;
+            m_NormMessage = "Saved '" + Path.GetFileNameWithoutExtension(outPath) + "': " + (gain > 0 ? "+" : "") + gain.ToString("0.0") + " dB, now " + result.ToString("0.0") + " LUFS" +
+                (limited ? " (held back so the peak stays at -1 dB; a sound with sharp peaks can't get louder without clipping)." : ".");
+            Scan();
+            var made = m_Groups.SelectMany(g => g.sounds).FirstOrDefault(x => x.path == outPath);
+            if (made != null) m_Selected = made;
+        }
+        catch (System.Exception e) { m_NormMessage = "Couldn't normalise '" + s.name + "': " + e.Message; }
+        finally { EditorUtility.ClearProgressBar(); Repaint(); }
+    }
+
+    static void CopyImportSettings(string from, string to)
+    {
+        var src = AssetImporter.GetAtPath(from) as AudioImporter;
+        var dst = AssetImporter.GetAtPath(to) as AudioImporter;
+        if (src == null || dst == null) return;
+        dst.forceToMono = src.forceToMono;
+        dst.loadInBackground = src.loadInBackground;
+        dst.ambisonic = src.ambisonic;
+        dst.defaultSampleSettings = src.defaultSampleSettings;
+        dst.SaveAndReimport();
     }
 
     static string FormatLength(float sec) => sec < 60 ? sec.ToString("0.0") + " s" : ((int)sec / 60) + ":" + ((int)sec % 60).ToString("00");

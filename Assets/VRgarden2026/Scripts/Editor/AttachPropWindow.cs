@@ -47,11 +47,10 @@ public class AttachPropWindow : EditorWindow
     {
         // After a script reload, or if the clip was deleted, the stored clip has no track any more.
         if (m_Clip != null && m_Clip.GetParentTrack() == null) { m_Clip = null; m_Track = null; UseSelectedClip(false); }
-        GUILayout.Label("Attach Prop to Hand", VRgardenStyles.Title);
-        GUILayout.Space(10);   // space between heading and body
+        VRgardenStyles.Banner("Attach Prop to Hand");
 
         // 1. clip
-        EditorGUILayout.LabelField("1. Select a Timeline clip", EditorStyles.boldLabel);
+        VRgardenStyles.BeginSection("1. Select a Timeline clip", "Select the character (Hierarchy), its track or one of its clips (Timeline window).");
         using (new EditorGUILayout.HorizontalScope())
         {
             var clips = m_Clip != null ? m_Clip.GetParentTrack().GetClips().OrderBy(c => c.start).ToArray() : new TimelineClip[0];
@@ -72,18 +71,19 @@ public class AttachPropWindow : EditorWindow
         Animator animator = CharacterAnimator();
         if (m_Clip != null)
             EditorGUILayout.LabelField("Character: " + (animator != null ? animator.name : "track not bound"), EditorStyles.miniLabel);
+        VRgardenStyles.EndSection();
 
         // 2. prop and hand
-        GUILayout.Space(12);
-        EditorGUILayout.LabelField("2. Choose prop and hand", EditorStyles.boldLabel);
+        VRgardenStyles.BeginSection("2. Choose prop and hand");
         m_Prop = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Prop", "An object in the scene, or a prefab/model from the Project window (a copy is placed in the scene)."), m_Prop, typeof(GameObject), true);
         m_Hand = (Hand)EditorGUILayout.EnumPopup("Hand", m_Hand);
         m_Placement = (Placement)EditorGUILayout.EnumPopup(new GUIContent("Placement",
             "Snap To Hand: the prop's pivot goes to the hand (then rotate it into the grip).\nKeep Where It Is: place the prop in the hand yourself first (scrub the Timeline to a frame where the hand holds it), then attach."), m_Placement);
         GUILayout.Space(8);
         m_OnlyDuringClip = EditorGUILayout.ToggleLeft(new GUIContent("Show the prop only during this clip", "Adds an Activation track for the prop with the clip's start and end."), m_OnlyDuringClip);
+        VRgardenStyles.EndSection();
 
-        GUILayout.Space(6);
+        GUILayout.Space(4);
         Transform hand = HandBone(animator);
         bool ready = m_Clip != null && animator != null && hand != null && m_Prop != null;
         using (new EditorGUI.DisabledScope(!ready))
@@ -108,7 +108,7 @@ public class AttachPropWindow : EditorWindow
         if (props.Count == 0) return;
 
         GUILayout.Space(6);
-        EditorGUILayout.LabelField("Props on this character", EditorStyles.boldLabel);
+        VRgardenStyles.BeginSection("Props on this character", "Click Select to rotate or move a prop in the Scene view.");
         foreach (var go in props)
         {
             using (new EditorGUILayout.HorizontalScope())
@@ -123,6 +123,7 @@ public class AttachPropWindow : EditorWindow
                 }
             }
         }
+        VRgardenStyles.EndSection();
     }
 
     static bool IsBone(Transform t) => t.GetComponent<Renderer>() == null && t.childCount > 0 && t.GetComponentsInChildren<Renderer>(true).Length == 0;

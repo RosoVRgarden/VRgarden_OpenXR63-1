@@ -89,17 +89,25 @@ public class AnimationBrowserWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Animation Browser", VRgardenStyles.Title);
-        GUILayout.Space(8);   // space between heading and body
+        VRgardenStyles.Banner("Animation Browser", "Drag a clip (or a controller) onto a Timeline Animation track.");
 
+        VRgardenStyles.BeginSection("Import Folder", "The folder whose animations are listed below. Drag a folder from the Project window, or pick one.");
         using (new EditorGUILayout.HorizontalScope())
         {
             EditorGUI.BeginChangeCheck();
-            m_Folder = (DefaultAsset)EditorGUILayout.ObjectField(new GUIContent("Folder", "Drag a folder from the Project window, or pick one."), m_Folder, typeof(DefaultAsset), false);
+            m_Folder = (DefaultAsset)EditorGUILayout.ObjectField(new GUIContent("", "Drag a folder from the Project window, or pick one."), m_Folder, typeof(DefaultAsset), false);
             if (EditorGUI.EndChangeCheck() && m_Folder != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(m_Folder))) m_Folder = null;
             if (GUILayout.Button("Scan", GUILayout.Width(55))) Scan();
         }
-        GUILayout.Space(8);   // space after the folder
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            m_Subfolders = EditorGUILayout.ToggleLeft(new GUIContent("Subfolders", "Also scan the folders inside."), m_Subfolders, GUILayout.Width(95));
+            if (!m_GroupByFolder)
+                m_LooseClips = EditorGUILayout.ToggleLeft(new GUIContent("Clips without controller", "Also list animation clips that no controller uses, grouped by the file (FBX) they come from."), m_LooseClips);
+        }
+        VRgardenStyles.EndSection();
+
+        VRgardenStyles.BeginSection("Group by", "Controllers: one group per Animator Controller. Folders: one group per folder, as in the Project window.");
         EditorGUI.BeginChangeCheck();
         int mode = GUILayout.Toolbar(m_GroupByFolder ? 1 : 0, new[] {
             new GUIContent(k_GroupModes[0], "One group per Animator Controller (plus clips no controller uses)."),
@@ -110,15 +118,11 @@ public class AnimationBrowserWindow : EditorWindow
             EditorPrefs.SetBool(k_PrefGroup, m_GroupByFolder);
             Scan();
         }
-        using (new EditorGUILayout.HorizontalScope())
-        {
-            m_Subfolders = EditorGUILayout.ToggleLeft(new GUIContent("Subfolders", "Also scan the folders inside."), m_Subfolders, GUILayout.Width(95));
-            if (!m_GroupByFolder)
-                m_LooseClips = EditorGUILayout.ToggleLeft(new GUIContent("Clips without controller", "Also list animation clips that no controller uses, grouped by the file (FBX) they come from."), m_LooseClips);
-        }
+        VRgardenStyles.EndSection();
 
+        VRgardenStyles.BeginSection("Animations", "Drag a clip (or a controller) onto a Timeline Animation track. Double-click: show it in the Project window.", GUILayout.ExpandHeight(true));
         m_Search = EditorGUILayout.TextField(new GUIContent("Search", "Words in a controller or clip name, e.g. 'walk left'. All words must match."), m_Search, EditorStyles.toolbarSearchField);
-        EditorGUILayout.LabelField(m_Status + "  ·  Drag a clip (or a controller) onto a Timeline Animation track.", EditorStyles.miniLabel);
+        EditorGUILayout.LabelField(m_Status, EditorStyles.miniLabel);
 
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         string[] words = m_Search.ToLowerInvariant().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
@@ -135,8 +139,9 @@ public class AnimationBrowserWindow : EditorWindow
             if (!searchingClip) e.open = open;
             if (open) foreach (var c in clips) DrawClipRow(c);
         }
-        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? (m_Folder == null ? "No 'VRgarden Animations' folder in Assets. Drag a folder into Folder and press Scan." : m_GroupByFolder ? "No clips found in this folder." : "No controllers or clips found in this folder.") : "Nothing matches '" + m_Search + "'.", MessageType.Info);
+        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? (m_Folder == null ? "No 'VRgarden Animations' folder in Assets. Drag a folder into Import Folder and press Scan." : m_GroupByFolder ? "No clips found in this folder." : "No controllers or clips found in this folder.") : "Nothing matches '" + m_Search + "'.", MessageType.Info);
         EditorGUILayout.EndScrollView();
+        VRgardenStyles.EndSection();
 
         HandleDragOut();
     }

@@ -40,8 +40,8 @@ public class ExportNewVersionWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Export New Version as Package", VRgardenStyles.Title);
-        GUILayout.Space(8);   // space between heading and body
+        VRgardenStyles.Banner("Export New Version as Package", "The assets changed since the last export, packed for the student computers.");
+        VRgardenStyles.BeginSection("Changes", "Never exported: scenes, baked lighting, samples, VRgarden Animations, VRgarden Sounds.", GUILayout.ExpandHeight(true));
         using (new EditorGUILayout.HorizontalScope())
         {
             EditorGUILayout.LabelField(new GUIContent("Changes since", "Assets modified after this day (yyyy-mm-dd). Starts at the date of the last export."), GUILayout.Width(100));
@@ -69,10 +69,14 @@ public class ExportNewVersionWindow : EditorWindow
         }
         if (m_Entries.Count == 0) EditorGUILayout.HelpBox("Nothing changed since " + m_Since + ".", MessageType.Info);
         EditorGUILayout.EndScrollView();
+        VRgardenStyles.EndSection();
 
+        VRgardenStyles.BeginSection("Scene objects");
         var objs = SceneObjects();
         m_AddScenePrefabs = EditorGUILayout.ToggleLeft(new GUIContent("Add scene objects as prefabs: " + (objs.Count == 0 ? "none found" : string.Join(", ", objs.Select(o => o.name).ToArray())),
             "The XR Origin, boat, water, Scene Status and Lighting Check of the open scene are saved as prefabs in '" + k_PrefabFolder + "', added to the package, then the folder is moved to the Trash. The scene itself is not changed."), m_AddScenePrefabs);
+        VRgardenStyles.EndSection();
+        GUILayout.Space(4);
 
         int count = m_Entries.Count(e => e.include);
         using (new EditorGUI.DisabledScope(count == 0))

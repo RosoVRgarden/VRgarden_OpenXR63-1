@@ -106,16 +106,16 @@ public class TimelineOffsetEditor : EditorWindow
 
     void OnGUI()
     {
+        VRgardenStyles.Banner("Clip Transform Offset", "Place where a character's Timeline clips start.");
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+        VRgardenStyles.BeginSection("Character", "The character and the Timeline that animates it.");
         using (new EditorGUILayout.HorizontalScope())
         {
-            GUILayout.Label("Clip Transform Offset", VRgardenStyles.Title);
             GUILayout.FlexibleSpace();
             using (new EditorGUI.DisabledScope(Selection.activeGameObject == null))
-                if (GUILayout.Button(new GUIContent("Use Selected", "Fill in the character selected in the Hierarchy and the Timeline that animates it."), EditorStyles.miniButton))
+                if (GUILayout.Button(new GUIContent("Use Selected", "Fill in the character selected in the Hierarchy and the Timeline that animates it."), GUILayout.Width(100)))
                     FillFromSelection();
         }
-        GUILayout.Space(8);   // space between heading and body
 
         EditorGUI.BeginChangeCheck();
         m_Character = (GameObject)EditorGUILayout.ObjectField("Character", m_Character, typeof(GameObject), true);
@@ -144,6 +144,7 @@ public class TimelineOffsetEditor : EditorWindow
 
         using (new EditorGUI.DisabledScope(true))
             EditorGUILayout.ObjectField(new GUIContent("Playable Director", "Found automatically: the director in the scene that plays this Timeline."), m_Director, typeof(PlayableDirector), true);
+        VRgardenStyles.EndSection();
 
         if (m_Timeline == null || m_Character == null)
         {
@@ -166,7 +167,7 @@ public class TimelineOffsetEditor : EditorWindow
             return;
         }
 
-        EditorGUILayout.Space();
+        VRgardenStyles.BeginSection("Clips", "Which clips move, and what the Scene view shows.");
         m_ApplyToAllClips = EditorGUILayout.ToggleLeft(new GUIContent($"Apply offset to all clips of {m_Character.name} ({clips.Count})",
             "Ticked: Shift+click (or Apply typed position) moves every clip of the character, and new clips dropped on its track (e.g. from the Animation Browser) get the same position" + (m_SetFacing ? " and facing" : "") + " straight away.\nUnticked: choose one clip below; only that one moves."), m_ApplyToAllClips);
 
@@ -188,23 +189,25 @@ public class TimelineOffsetEditor : EditorWindow
         }
 
         bool ready = m_ApplyToAllClips || m_SelectedClip != null;
-        if (!ready) { EditorGUILayout.EndScrollView(); return; }
+        if (!ready) { VRgardenStyles.EndSection(); EditorGUILayout.EndScrollView(); return; }
 
+        EditorGUILayout.Space(4);
         EditorGUI.BeginChangeCheck();
         m_ShowMarkers = EditorGUILayout.ToggleLeft(new GUIContent("Show clip starts in the Scene view", "A circle and the clip name where each clip starts. Off: they only show while you hold SHIFT."), m_ShowMarkers);
         if (EditorGUI.EndChangeCheck()) { EditorPrefs.SetBool(k_PrefMarkers, m_ShowMarkers); SceneView.RepaintAll(); }
         m_SetFacing = EditorGUILayout.ToggleLeft("Set facing direction", m_SetFacing);
         if (m_SetFacing)
             m_FacingY = EditorGUILayout.Slider("Facing (Y angle)", m_FacingY, 0f, 360f);
+        VRgardenStyles.EndSection();
 
-        EditorGUILayout.Space();
-        EditorGUILayout.LabelField("Clip Position", EditorStyles.boldLabel);
+        VRgardenStyles.BeginSection("Clip Position");
         EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
         GUILayout.Space(8);
         m_TargetWorld = EditorGUILayout.Vector3Field("Position", Tidy(m_TargetWorld));
         GUILayout.Space(8);
         if (GUILayout.Button("Apply typed position"))
             ApplyOffset(m_TargetWorld);
+        VRgardenStyles.EndSection();
 
         EditorGUILayout.EndScrollView();
     }

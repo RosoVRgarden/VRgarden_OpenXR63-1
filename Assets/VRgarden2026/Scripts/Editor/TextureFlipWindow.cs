@@ -66,17 +66,17 @@ public class TextureFlipWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Texture & Material Flip", new GUIStyle(VRgardenStyles.Title) { fontSize = 13 });
-        GUILayout.Space(8);   // space between heading and body
+        VRgardenStyles.Banner("Texture & Material Flip", "Select materials, textures or objects in the scene; the preview shows the result.");
 
         var mats = SelectedMaterials();
         var texs = SelectedTextures();
         if (mats.Length == 0 && texs.Length == 0)
         {
-            EditorGUILayout.LabelField("Select materials, textures, or objects in the scene.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.HelpBox("Select materials, textures, or objects in the scene.", MessageType.Info);
             return;
         }
 
+        VRgardenStyles.BeginSection("Mode");
         m_Mode = GUILayout.Toolbar(m_Mode, k_Modes, GUILayout.Height(24));
 
         EditorGUI.BeginChangeCheck();
@@ -84,8 +84,10 @@ public class TextureFlipWindow : EditorWindow
             "On: new textures and a new material ('" + Suffix + "') next to the originals; objects selected in the scene get the new material.\n" +
             "Off: the material uses flipped copies of its textures (Undo works); selected texture files are overwritten (no Undo)."), m_SaveCopy);
         if (EditorGUI.EndChangeCheck()) EditorPrefs.SetBool(k_PrefCopy, m_SaveCopy);
+        VRgardenStyles.EndSection();
 
         // Preview
+        VRgardenStyles.BeginSection("Preview", null, GUILayout.ExpandHeight(true));
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -109,6 +111,7 @@ public class TextureFlipWindow : EditorWindow
             foreach (var t in texs) PreviewRow(t.name, t);
         }
         EditorGUILayout.EndScrollView();
+        VRgardenStyles.EndSection();
 
         // Confirm
         int count = mats.Sum(m => MaterialTextures(m).Count()) + texs.Length;

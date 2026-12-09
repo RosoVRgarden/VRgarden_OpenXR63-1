@@ -59,9 +59,8 @@ public class FixUnrealAnimationWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Fix Animations", VRgardenStyles.Title);
-        GUILayout.Label("Change Unreal and Mixamo clips to Unity Humanoid format.", VRgardenStyles.Subtitle);
-        GUILayout.Space(10);   // space between heading and body
+        VRgardenStyles.Banner("Fix Animations", "Change Unreal and Mixamo clips to Unity Humanoid format.");
+        VRgardenStyles.BeginSection("Files", "Drop one clip, or check a whole folder or the files selected in the Project window.");
 
         // Drop the clip (or its FBX) that doesn't play: it is checked straight away.
         var drop = EditorGUILayout.ObjectField(new GUIContent("Drop a clip", "Drag the animation clip that doesn't play (from the Project window, the Animation Browser or the Timeline), or its FBX file. It is checked straight away."), null, typeof(Object), false);
@@ -86,12 +85,12 @@ public class FixUnrealAnimationWindow : EditorWindow
             m_Subfolders = EditorGUILayout.ToggleLeft("Subfolders", m_Subfolders, GUILayout.Width(95));
             if (GUILayout.Button(new GUIContent("Use selected files", "The FBX files (or folders) selected in the Project window."), GUILayout.Width(130))) LoadSelection(Selection.objects);
         }
-        GUILayout.Space(8);   // space after the folder
+        GUILayout.Space(4);
         m_IncludeModels = EditorGUILayout.ToggleLeft(new GUIContent("Also change character models (files with a mesh)",
             "Off: only animation files are changed. A character model's rig type is used by its prefabs and Animators, so change it only on purpose."), m_IncludeModels);
+        VRgardenStyles.EndSection();
 
-        GUILayout.Space(12);
-        EditorGUILayout.LabelField(new GUIContent("Root motion", "Baked = the character stays where the Timeline / Animator puts it instead of being moved by the clip."), EditorStyles.boldLabel);
+        VRgardenStyles.BeginSection("Root motion", "Baked = the character stays where the Timeline / Animator puts it instead of being moved by the clip.");
         m_ShowHelp = EditorGUILayout.Foldout(m_ShowHelp, "What is root motion?", true);
         if (m_ShowHelp)
             EditorGUILayout.HelpBox(
@@ -112,8 +111,9 @@ public class FixUnrealAnimationWindow : EditorWindow
         }
         m_LoopCycles = EditorGUILayout.ToggleLeft(new GUIContent("Loop walk, run and idle clips",
             "Clips whose name contains walk, run, jog, idle, loop, sprint, breath or swim get Loop Time, so they repeat when stretched on the Timeline instead of freezing after one cycle. Other clips are left as they are."), m_LoopCycles);
+        VRgardenStyles.EndSection();
 
-        GUILayout.Space(4);
+        VRgardenStyles.BeginSection("Files to fix", "● needs fixing · ✔ already Humanoid · – not an Unreal or Mixamo file. Untick a file to leave it out.", GUILayout.ExpandHeight(true));
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll, GUILayout.ExpandHeight(true));
         if (m_Items.Count == 0) EditorGUILayout.HelpBox("Choose a folder and press Scan folder, or select FBX files and press Use selected files.", MessageType.Info);
         foreach (var it in m_Items)
@@ -143,6 +143,7 @@ public class FixUnrealAnimationWindow : EditorWindow
                 if (GUILayout.Button(new GUIContent("Undo last fix", "Puts the files of the last fix back to their previous rig type."), GUILayout.Height(28), GUILayout.Width(110))) UndoLast();
         }
         if (!string.IsNullOrEmpty(m_Report)) EditorGUILayout.HelpBox(m_Report, MessageType.None);
+        VRgardenStyles.EndSection();
     }
 
     // ------------------------------------------------------------------ find files

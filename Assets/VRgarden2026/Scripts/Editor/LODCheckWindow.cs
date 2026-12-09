@@ -120,16 +120,17 @@ public class LODCheckWindow : EditorWindow
     void OnGUI()
     {
         InitStyles();
+        VRgardenStyles.Banner("Optimiser", "Triangles, LODs and draw costs of a model, for VR.");
         using (new EditorGUILayout.HorizontalScope())
         {
-            GUILayout.Label("Optimiser", m_Title);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button(new GUIContent("Guide", "Open the VRgarden wiki page LOD"), EditorStyles.miniButton, GUILayout.Width(55)))
                 Application.OpenURL(k_WikiUrl);
             if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55))) Analyse();
         }
-        GUILayout.Space(8);   // space between heading and body
+        GUILayout.Space(2);
 
+        VRgardenStyles.BeginSection("Model", "Select an FBX in the Project window, or an instance of it in the scene.");
         EditorGUI.BeginChangeCheck();
         var picked = EditorGUILayout.ObjectField("Model", m_Model, typeof(GameObject), false) as GameObject;
         if (EditorGUI.EndChangeCheck())
@@ -146,11 +147,11 @@ public class LODCheckWindow : EditorWindow
             Legend(Level.Info, "info");
             GUILayout.FlexibleSpace();
         }
+        VRgardenStyles.EndSection();
 
         if (m_Model == null)
         {
-            EditorGUILayout.Space(8);
-            EditorGUILayout.LabelField("Select an FBX in the Project window, or an instance of it in the scene.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.HelpBox("Select an FBX in the Project window, or an instance of it in the scene.", MessageType.Info);
             return;
         }
         if (m_Sections == null) Analyse();
@@ -158,7 +159,7 @@ public class LODCheckWindow : EditorWindow
         EditorGUILayout.Space(4);
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         foreach (var s in m_Sections) DrawSection(s);
-        EditorGUILayout.Space(6);
+        EditorGUILayout.Space(2);
         EditorGUILayout.LabelField("Because VR draws every frame twice, once per eye, a PCVR scene should stay roughly under 1–2 million triangles on screen. " +
             "Standalone Quest has a far lower limit, around 100–300 k.", new GUIStyle(EditorStyles.wordWrappedLabel) { fontSize = 12 });
         EditorGUILayout.EndScrollView();
@@ -167,15 +168,10 @@ public class LODCheckWindow : EditorWindow
     void DrawSection(Section s)
     {
         if (s.rows.Count == 0) return;
-        string key = "LODCheck.Fold." + s.title;
         int warnings = s.rows.Count(r => r.level == Level.Warn || r.level == Level.Bad);
-        bool open = SessionState.GetBool(key, true);
-        bool newOpen = EditorGUILayout.Foldout(open, s.title + (warnings > 0 ? $"   ({warnings} to check)" : ""), true, m_SectionTitle);
-        if (newOpen != open) SessionState.SetBool(key, newOpen);
-        if (!newOpen) return;
-        using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+        if (VRgardenStyles.BeginFoldSection("LODCheck.Fold." + s.title, s.title + (warnings > 0 ? $"   ({warnings} to check)" : "")))
             foreach (var r in s.rows.ToArray()) DrawRow(r);
-        EditorGUILayout.Space(4);
+        VRgardenStyles.EndSection();
     }
 
     void Legend(Level l, string text)

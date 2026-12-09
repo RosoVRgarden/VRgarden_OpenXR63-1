@@ -25,7 +25,7 @@ public class TimelineTriggerWindow : EditorWindow
     TimelineTrigger.EndAction m_End = TimelineTrigger.EndAction.HideCharacters;
     TimelineTrigger.EndAction m_WhenStopped = TimelineTrigger.EndAction.KeepLastPose;
     string m_Message = "";
-    Vector2 m_Scroll;
+    Vector2 m_Page;
 
     IEnumerable<PlayableDirector> Chosen => m_Timelines.Where(t => t != null).Distinct();
     IEnumerable<TimelineTrigger.AnimatorAction> ChosenAnimators => m_Animators.Where(a => a.animator != null);
@@ -71,19 +71,18 @@ public class TimelineTriggerWindow : EditorWindow
 
     void OnGUI()
     {
-        GUILayout.Label("Timeline Trigger Zone", VRgardenStyles.Title);
-        GUILayout.Label("Walk into the zone to start or stop timeline(s), animator(s) and/or event(s).", VRgardenStyles.Subtitle);
-        GUILayout.Space(10);   // space between heading and body
+        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s) and/or event(s).");
+        m_Page = EditorGUILayout.BeginScrollView(m_Page);   // the whole window scrolls when it is small
 
         // Type
+        VRgardenStyles.BeginSection("Zone type", "Start zone: walking in plays. Stop zone: walking in stops.");
         m_Type = (TimelineTrigger.ZoneType)GUILayout.Toolbar((int)m_Type, new[] {
             new GUIContent("▶  Start zone", "Walking in plays the Timelines."),
             new GUIContent("■  Stop zone", "Walking in stops the Timelines straight away.") }, GUILayout.Height(24));
-        GUILayout.Space(6);
+        VRgardenStyles.EndSection();
 
         // Timelines
-        GUILayout.Label(new GUIContent("Timeline(s)", "The objects with a Playable Director (drag them from the Hierarchy). One zone can control several."), EditorStyles.boldLabel);
-        GUILayout.Space(4);
+        VRgardenStyles.BeginSection("Timeline(s)", "The objects with a Playable Director (drag them from the Hierarchy). One zone can control several.");
         for (int i = 0; i < m_Timelines.Count; i++)
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -99,11 +98,10 @@ public class TimelineTriggerWindow : EditorWindow
             }
         GUILayout.Space(4);
         if (GUILayout.Button(new GUIContent("+ Add a Timeline", "Another Timeline for the same zone."), GUILayout.Width(130))) m_Timelines.Add(null);
+        VRgardenStyles.EndSection();
 
         // Animators (animations without a Timeline)
-        GUILayout.Space(6);
-        GUILayout.Label(new GUIContent("Animator(s)", "Animations without a Timeline (an Animator Controller): fire a trigger, play a state, set a bool, or switch the Animator off."), EditorStyles.boldLabel);
-        GUILayout.Space(4);
+        VRgardenStyles.BeginSection("Animator(s)", "Animations without a Timeline (an Animator Controller): fire a trigger, play a state, set a bool, or switch the Animator off.");
         for (int i = 0; i < m_Animators.Count; i++)
         {
             var a = m_Animators[i];
@@ -135,11 +133,10 @@ public class TimelineTriggerWindow : EditorWindow
         if (m_Animators.Count > 0) GUILayout.Space(4);
         if (GUILayout.Button(new GUIContent("+ Add an Animator", "An Animator (e.g. a door or an object with an Animator Controller) for the same zone."), GUILayout.Width(130)))
             m_Animators.Add(new TimelineTrigger.AnimatorAction());
+        VRgardenStyles.EndSection();
 
         // Event: call functions on any object
-        GUILayout.Space(6);
-        GUILayout.Label(new GUIContent("Event(s)", "Call a function on any object when the player walks in: press +, drag the object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script)."), EditorStyles.boldLabel);
-        GUILayout.Space(4);
+        VRgardenStyles.BeginSection("Event(s)", "Call a function on any object when the player walks in: press +, drag the object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script).");
         var zone = m_Collider != null ? m_Collider.GetComponent<TimelineTrigger>() : null;
         if (zone != null)
         {
@@ -150,9 +147,9 @@ public class TimelineTriggerWindow : EditorWindow
             so.ApplyModifiedProperties();
         }
         else EditorGUILayout.LabelField("   Press Set up zone first, then add functions here.", EditorStyles.miniLabel);
+        VRgardenStyles.EndSection();
 
-        GUILayout.Space(12);
-        GUILayout.Label(new GUIContent("Trigger zone", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger."), EditorStyles.boldLabel);
+        VRgardenStyles.BeginSection("Trigger zone", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger.");
         using (new EditorGUILayout.HorizontalScope())
         {
             m_Collider = (Collider)EditorGUILayout.ObjectField(new GUIContent("", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger."), m_Collider, typeof(Collider), true);
@@ -164,9 +161,10 @@ public class TimelineTriggerWindow : EditorWindow
             using (new EditorGUI.DisabledScope(false))
                 if (GUILayout.Button(new GUIContent("Create a trigger box", "A 2 × 2.5 × 2 m box on the floor in front of the Scene view camera. Move and scale it where the player should walk in.")))
                     CreateBox();
+        VRgardenStyles.EndSection();
 
         // Options
-        EditorGUILayout.Space(14);
+        VRgardenStyles.BeginSection(IsStart ? "When it plays" : "When it stops");
         if (IsStart)
         {
             m_Loops = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("Loops", "How many times the Timelines play. 0 = loops forever (until a Stop zone)."), m_Loops));
@@ -182,8 +180,9 @@ public class TimelineTriggerWindow : EditorWindow
             if (unstarted.Length > 0)
                 EditorGUILayout.LabelField("   No Start zone plays " + string.Join(", ", unstarted) + ": it is stopped if it plays on its own.", EditorStyles.wordWrappedMiniLabel);
         }
+        VRgardenStyles.EndSection();
 
-        EditorGUILayout.Space(14);
+        EditorGUILayout.Space(4);
         bool existing = m_Collider != null && m_Collider.GetComponent<TimelineTrigger>() != null;
         using (new EditorGUI.DisabledScope(m_Collider == null))
             if (GUILayout.Button(existing ? "Update zone" : "Set up zone", GUILayout.Height(28))) Apply();
@@ -191,9 +190,8 @@ public class TimelineTriggerWindow : EditorWindow
 
         // Zones already in the scene
         var all = FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).OrderBy(t => t.zoneType).ThenBy(t => t.name).ToArray();
-        EditorGUILayout.Space(8);
-        GUILayout.Label("Zones in this scene (" + all.Length + ")", EditorStyles.boldLabel);
-        m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+        EditorGUILayout.Space(6);
+        VRgardenStyles.BeginSection("Zones in this scene (" + all.Length + ")");
         foreach (var t in all)
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -203,6 +201,7 @@ public class TimelineTriggerWindow : EditorWindow
                 GUILayout.Label(new GUIContent(t.name + "  →  " + info, "Select it to edit its settings here."), GUILayout.MinWidth(100));
                 if (GUILayout.Button("Select", GUILayout.Width(60))) { Selection.activeGameObject = t.gameObject; EditorGUIUtility.PingObject(t.gameObject); }
             }
+        VRgardenStyles.EndSection();
         EditorGUILayout.EndScrollView();
     }
 

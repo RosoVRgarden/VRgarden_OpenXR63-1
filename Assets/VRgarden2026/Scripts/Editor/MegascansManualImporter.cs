@@ -57,13 +57,11 @@ namespace Quixel
 
         void OnGUI()
         {
+            VRgardenStyles.Banner("Material Importer (Quixel Fab)", "Load the folder you downloaded from Fab (unzipped), check the slots, then press Create Material. " +
+                                  "You can also drag textures from the Project window into any slot.");
             m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
 
-            EditorGUILayout.LabelField("Material Importer (Quixel Fab)", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("Load the folder you downloaded from Fab (unzipped), check the slots, then press Create Material. " +
-                                       "You can also drag textures from the Project window into any slot.", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.Space(4);
-
+            VRgardenStyles.BeginSection("Source");
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("Load textures from a folder…", GUILayout.Height(26)))
@@ -74,9 +72,9 @@ namespace Quixel
 
             EditorGUILayout.Space(6);
             m_AssetName = EditorGUILayout.TextField(new GUIContent("Asset Name", "Used for the folder and file names."), m_AssetName);
+            VRgardenStyles.EndSection();
 
-            EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("Textures", EditorStyles.boldLabel);
+            VRgardenStyles.BeginSection("Textures", "Drag textures from the Project window into any slot.");
             m_BaseColor = Slot("Base Color (Albedo)", m_BaseColor, "The colour map: BaseColor, Albedo or Diffuse.");
             m_Normal = Slot("Normal", m_Normal, "Normal map (gives surface detail).");
             if (m_Normal != null)
@@ -102,9 +100,9 @@ namespace Quixel
                 EditorGUILayout.LabelField("Separate maps above take priority over the packed one.", EditorStyles.wordWrappedMiniLabel);
                 EditorGUI.indentLevel--;
             }
+            VRgardenStyles.EndSection();
 
-            EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("Options", EditorStyles.boldLabel);
+            VRgardenStyles.BeginSection("Options");
             m_MaxSizeIndex = EditorGUILayout.Popup(new GUIContent("Max Texture Size", "Same option as the old Bridge importer. 2048 is a good balance for VR."), m_MaxSizeIndex, k_MaxSizes);
             m_Tiling = EditorGUILayout.Vector2Field(new GUIContent("Tiling", "How many times the texture repeats on a surface."), m_Tiling);
             bool hasHeight = m_Height != null || (m_Packed != null && m_PackedLayout == PackedLayout.ORDp_AoRoughDisplacement);
@@ -130,8 +128,9 @@ namespace Quixel
             using (new EditorGUI.DisabledScope(m_Opacity == null && !m_UseBaseAlpha))
                 m_DoubleSidedCutout = EditorGUILayout.Toggle(new GUIContent("Cutout: Double Sided", "With an opacity map or base colour alpha the material uses Alpha Clipping; leaves, grates and fences usually need both sides visible."), m_DoubleSidedCutout);
             m_ApplyToSelection = EditorGUILayout.Toggle(new GUIContent("Apply To Selected Objects", "Put the new material on the objects selected in the Hierarchy (like Bridge's 'Apply to Selection')."), m_ApplyToSelection);
+            VRgardenStyles.EndSection();
 
-            EditorGUILayout.Space(6);
+            EditorGUILayout.Space(2);
             EditorGUILayout.LabelField("Output folder: " + OutputFolder(), EditorStyles.wordWrappedMiniLabel);
             if (!(GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset))
                 EditorGUILayout.HelpBox("This project is not using URP: a Built-in 'Standard' material will be created instead.", MessageType.Info);
