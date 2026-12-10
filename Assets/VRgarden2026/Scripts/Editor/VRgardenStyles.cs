@@ -37,7 +37,7 @@ public static class VRgardenStyles
     // ------------------------------------------------------------------ frames (title banner and sections)
 
     static GUIStyle s_Frame, s_Banner, s_BannerText, s_SectionTitle, s_BannerNote, s_FoldTitle;
-    static Texture2D s_FrameTex;
+    static Texture2D s_FrameTex, s_BannerTex;
     static bool s_ProSkin;
 
     static void MakeFrames()
@@ -55,7 +55,16 @@ public static class VRgardenStyles
         s_Frame = new GUIStyle { border = new RectOffset(1, 1, 1, 1), padding = new RectOffset(8, 8, 6, 8), margin = new RectOffset(4, 4, 2, 4) };
         s_Frame.normal.background = s_FrameTex;
         s_Banner = new GUIStyle(s_Frame) { padding = new RectOffset(4, 4, 4, 4) };
-        s_BannerText = new GUIStyle(GUI.skin.button) { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, fixedHeight = 36, margin = new RectOffset(0, 0, 0, 0) };
+        // Title box: black with a thin grey edge and white text (the same in the light and dark editor themes).
+        if (s_BannerTex != null) Object.DestroyImmediate(s_BannerTex);
+        s_BannerTex = new Texture2D(3, 3) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Point };
+        for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
+            s_BannerTex.SetPixel(x, y, x == 1 && y == 1 ? new Color(0.06f, 0.06f, 0.06f) : new Color(0.32f, 0.32f, 0.32f));
+        s_BannerTex.Apply();
+        s_BannerText = new GUIStyle(EditorStyles.label) { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, fixedHeight = 36,
+                                                          margin = new RectOffset(0, 0, 0, 0), border = new RectOffset(1, 1, 1, 1) };
+        s_BannerText.normal.background = s_BannerTex;
+        s_BannerText.normal.textColor = new Color(0.95f, 0.95f, 0.95f);
         s_BannerNote = new GUIStyle(EditorStyles.wordWrappedMiniLabel) { alignment = TextAnchor.MiddleCenter, margin = new RectOffset(4, 4, 4, 0) };
         s_SectionTitle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13, fontStyle = FontStyle.BoldAndItalic, margin = new RectOffset(0, 0, 0, 2) };
         s_FoldTitle = new GUIStyle(EditorStyles.foldout) { fontSize = 13, fontStyle = FontStyle.BoldAndItalic };

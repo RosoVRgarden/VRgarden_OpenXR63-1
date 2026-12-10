@@ -28,6 +28,8 @@ public class CharacterImportWindow : EditorWindow
     void DrawImportStep()
     {
         VRgardenStyles.BeginSection("1. Import from Character Creator", "The folder exported from Character Creator: the .fbx, its .json and its textures folder. It is copied into " + k_CharacterFolder + ".");
+        EditorGUILayout.HelpBox("Click Load character from a folder and select a folder that has your character (.fbx), textures and .json file.", MessageType.Info);
+        GUILayout.Space(4);
         // Same layout as the Material Importer: load / clear, then the name.
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -65,9 +67,7 @@ public class CharacterImportWindow : EditorWindow
                 if (GUILayout.Button(new GUIContent("Import into " + k_CharacterFolder, "Copies the whole folder into the project (a new folder if one with that name exists)."), GUILayout.Height(26)))
                     ImportSource();
         }
-        GUILayout.Space(4);
-        if (!string.IsNullOrEmpty(m_ImportMessage)) EditorGUILayout.HelpBox(m_ImportMessage, MessageType.Info);
-        else EditorGUILayout.HelpBox("Click Load character from a folder and select a folder that has your character (.fbx), textures and .json file.", MessageType.Info);
+        if (!string.IsNullOrEmpty(m_ImportMessage)) { GUILayout.Space(4); EditorGUILayout.HelpBox(m_ImportMessage, MessageType.Info); }
         VRgardenStyles.EndSection();
     }
 
@@ -132,6 +132,8 @@ public class CharacterImportWindow : EditorWindow
     void DrawBuildStep()
     {
         VRgardenStyles.BeginSection("2. Build with Reallusion", "Reallusion's Import Characters makes the materials and the prefab. Open it, press Build, then drag the built prefab into the scene.");
+        EditorGUILayout.HelpBox("Click Open Import Characters so you can build with Reallusion. Then drag the new prefab into the scene.", MessageType.Info);
+        GUILayout.Space(4);
         if (Reallusion == null)
         {
             EditorGUILayout.HelpBox("The Reallusion CC/iC Unity Tools are not installed in this project.", MessageType.Warning);
@@ -147,8 +149,6 @@ public class CharacterImportWindow : EditorWindow
         GUILayout.Space(4);
         if (GUILayout.Button(new GUIContent("Open Import Characters" + (fbx != null ? " with " + fbx.name : ""), "Opens Reallusion › Import Characters in a tab next to the Hierarchy" + (fbx != null ? ", with this character chosen." : ".")), GUILayout.Height(26)))
             OpenReallusion(fbx);
-        GUILayout.Space(4);
-        EditorGUILayout.HelpBox("Go to Reallusion > Import Characters: select the character and press Build. Then drag the new prefab into the scene and select it.", MessageType.Info);
         VRgardenStyles.EndSection();
     }
 
@@ -383,11 +383,12 @@ public class CharacterImportWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Character Creator Import", "Import a Character Creator character, build it, give it a Timeline, then place where its clips start.");
+        VRgardenStyles.Banner("Character Creator Import", "Import a Character Creator character (1), build it with the Reallusion asset (2), create a Timeline (3), add some animations (using the Animation Browser), then place the character and its animations in the scene (4).");
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         DrawImportStep();
         DrawBuildStep();
-        VRgardenStyles.BeginSection("3. Character and Timeline", "Select the built character in the scene: the tool finds its Timeline, or creates one.");
+        VRgardenStyles.BeginSection("3. Create a Timeline for the character", "Select the built character in the scene: the tool finds its Timeline, or creates one.");
+        EditorGUILayout.HelpBox("With the character selected, press Use Selected in order to create a Timeline that lets you add animation clips. The clips are accessible from Tools > Animation > Animation Browser.", MessageType.Info);
         using (new EditorGUILayout.HorizontalScope())
         {
             GUILayout.FlexibleSpace();
@@ -444,13 +445,11 @@ public class CharacterImportWindow : EditorWindow
                     CreateTimeline();
             }
         }
-        GUILayout.Space(4);
-        EditorGUILayout.HelpBox("Select the character in the scene and press Use Selected, so you can create a Timeline that lets you add animation clips. The clips are in Tools > Animation > Animation Browser.", MessageType.Info);
         VRgardenStyles.EndSection();
 
         if (m_Timeline == null || m_Character == null)
         {
-            EditorGUILayout.HelpBox(m_Character != null ? "'" + m_Character.name + "' has no Timeline yet: press Create a Timeline above." : "Select a character in the Hierarchy.", MessageType.Info);
+            // Part 3 says what to do (select the character, create its Timeline).
             EditorGUILayout.EndScrollView();
             return;
         }
@@ -462,14 +461,16 @@ public class CharacterImportWindow : EditorWindow
         }
 
         var clips = CharacterClips();
+        VRgardenStyles.BeginSection("4. Clips Positioning", "Where the character's clips start: Shift+click in the Scene view, or type a position (Manual mode).");
+        EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
+        GUILayout.Space(4);
         if (clips.Count == 0)
         {
             EditorGUILayout.HelpBox($"'{m_Character.name}' has no animation clips in this Timeline yet: drag animations from the Animation Browser tool onto its track in the Timeline window.", MessageType.Info);
+            VRgardenStyles.EndSection();
             EditorGUILayout.EndScrollView();
             return;
         }
-
-        VRgardenStyles.BeginSection("4. Clips Positioning", "Where the character's clips start: Shift+click in the Scene view, or type a position (Manual mode).");
         m_ApplyToAllClips = EditorGUILayout.ToggleLeft(new GUIContent($"Apply offset to all clips of {m_Character.name} ({clips.Count})",
             "Ticked: Shift+click (or Apply typed position) moves every clip of the character, and new clips dropped on its track (e.g. from the Animation Browser) get the same position" + (m_SetFacing ? " and facing" : "") + " straight away.\nUnticked: choose one clip below; only that one moves."), m_ApplyToAllClips);
 
@@ -500,8 +501,6 @@ public class CharacterImportWindow : EditorWindow
         m_SetFacing = EditorGUILayout.ToggleLeft("Set facing direction", m_SetFacing);
         if (m_SetFacing)
             m_FacingY = EditorGUILayout.Slider("Facing (Y angle)", m_FacingY, 0f, 360f);
-        GUILayout.Space(4);
-        EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
         VRgardenStyles.EndSection();
 
         VRgardenStyles.BeginSection("Manual mode", "Type the position where the clips start, then press Apply typed position.");

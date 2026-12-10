@@ -2,7 +2,7 @@
 
 This VR template is ready to use with the Oculus Quest and the HTC Vive Pro. It includes examples of action-based locomotion, direct interactables, ray interactables, simple objects, physics-based objects, as well as actions such as climbing a ladder, moving with a lift, and cranking. It also introduces the concept of presence as a way to trigger events, in this case starting an animation. This version adds three new locomotion modes: jumping (the Y button on the Oculus), swimming and diving (using a breaststroke motion when you are in a body of water) and a boat moved with the triggers and grips.
 
-This update also includes a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com, as well as helper tools for lighting, lightmapping and optimisation (**Tools › VRgarden**).
+This update also includes a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com, as well as helper tools for characters, animation, sound, materials, lighting and optimisation (**Tools** menu: Animation, Audio, Material, Performance, Utils).
 
 Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.3.2 or later.
 
@@ -111,7 +111,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Level of detail of the selected model, with a checklist for smooth LOD transitions.
 
 ### 17. Texel Density Checker
-**Tools › Animation › Texel Density Checker**. A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. 
+**Tools › Material › Texel Density Checker**. A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. 
 
 Select a mesh, pick your texture size and click a button:
 
@@ -121,17 +121,18 @@ Select a mesh, pick your texture size and click a button:
 - **Select** faces or UV islands by texel density or UV space
 - **Visualise** texel density, UV islands, UV space and distortion with a checker material and colour overlays in the Scene view
   
-Works with all render pipelines. Open it from **Tools ▸ Texel Density Checker**.
+Works with all render pipelines.
 Released under GPL-3.0-or-later, like the original add-on.
 
 ### 18. Animation Browser
 - **Tools › Animation › Animation Browser**.
 - Scans a folder (and its subfolders) for Animator Controllers and lists their clips, with length, ⟳ for looping clips and **H** for Humanoid ones. Clips that no controller uses are grouped by the FBX file they come from.
 - **Drag** a clip, or a whole controller or file (all its clips), onto a Timeline Animation track.
+- Opens the `VRgarden Animations` folder by default; **Group by** Controllers or Folders; search by name.
 
 ### 19. Attach Prop to Hand
 - **Tools › Animation › Attach Prop to Hand**.
-- Choose a Timeline clip (select it in the Timeline window, or drop its animation), a prop (a knife, a bottle…) and the left or right hand.
+- Choose a Timeline clip: select the character (or its track, or a clip) and the clip under the Timeline playhead is used; or drop its animation. Then a prop (a knife, a bottle…) and the left or right hand.
 - The prop is parented to the character's hand bone, so it follows the animation, and an **Activation track** shows it only while that clip plays.
 - **Props on this character** lists the props in each hand with a **Select** button, to rotate them into the grip.
 
@@ -139,7 +140,37 @@ Released under GPL-3.0-or-later, like the original add-on.
 - **Tools › Animation › Fix Animations**. Drop the clip that doesn't play into **Drop a clip**, or check selected files or a whole folder.
 - Clips made for an Unreal skeleton (pelvis, spine_01, thigh_l…) or downloaded from Mixamo (mixamorig:Hips…) are imported as Generic and only play on the exact same skeleton, e.g. a UE5 clip fails on a UE4 mannequin, a Mixamo walk does nothing on another character. The tool re-imports them as **Humanoid** so Unity retargets them onto any Humanoid character.
 - **Loop walk, run and idle clips** (by name) so they repeat when stretched on the Timeline instead of freezing after one cycle.
-- Works on selected files or a whole folder, with Bake Into Pose options for root rotation, height and position, and **Undo last fix**. Character models are left alone unless ticked.
+- Works on selected files or a whole folder, with Bake Into Pose options for root rotation, height and position (explained under **What is root motion?**), and **Undo last fix**. Character models are left alone unless ticked.
+- Also fixes Unreal exports whose bones carry a prefix (e.g. `rig_Manny1:pelvis`) and Humanoid files with a wrong avatar (no animation imported); clips named "Take 001" are renamed after their file.
 
+### 21. Character Creator Import
+- **Tools › Animation › Character Creator Import**: from a Character Creator export to an animated character, in four steps.
+- **1. Import**: load the exported folder (checks for the .fbx, .json and textures folder) and copy it into `Assets/_Characters`.
+- **2. Build**: opens Reallusion's **Import Characters** next to the Hierarchy, with the character chosen; press Build, then drag the new prefab into the scene.
+- **3. Timeline**: select the character and create its Timeline (in `Assets/_Characters/Timelines`), with a Playable Director and an Animation Track bound to it; add clips from the Animation Browser.
+- **4. Clips Positioning**: Shift + click in the Scene view (or Manual mode) to place where the clips start, like the Timeline Clip Offset Tool.
 
+### 22. Timeline Trigger Zone
+- **Tools › Animation › Timeline Trigger Zone** (`TimelineTrigger.cs` on a trigger collider).
+- **Start zone** or **Stop zone**: walking in plays or stops one or more Timelines, Animators (fire a trigger, play a state, set a bool, switch off) and **Events** (call a function on any object).
+- Loops, end action (hide the characters, keep the last pose or go back to the first pose), hidden until triggered, play again.
+- Saves resources: characters don't animate before or after their Timeline plays. The zone is see-through in the Scene view (blue = start, red = stop) and invisible in Play mode.
+- From a script: `TimelineRunner.For(director).Play(loops, endAction)` / `.Stop(endAction)`.
 
+### 23. Walk Path
+- **Tools › Animation › Walk Path** (`WalkPath.cs` on the character).
+- The character walks along a spline (Unity Splines package) while its Timeline plays, facing the way it goes; **Create a path** makes a first spline.
+- **Walk speed** to match the walking animation (no sliding feet), or 0 to spread the walk over the Timeline. At the end of the path it waits while the Timeline carries on.
+- **Stop when it bumps into something**: a *Bump sensor* capsule stops the character and returns it to its first pose; **Log bumps in the Console** shows what it touched.
+
+### 24. Sound Browser
+- **Tools › Audio › Sound Browser**: lists the sounds of the `VRgarden Sounds` folder (or any folder), by subfolder, with length and search.
+- Click a sound to play it, click again to stop; **Loop** to check background sounds.
+- **Make an Audio Source**: a 3D Audio Source with the sound (Play on Awake and Loop on, Output Master, Spatial Blend 1, Min/Max Distance 5/10 m).
+- **Normalise**: measures loudness in LUFS (ITU-R BS.1770 / EBU R128) and saves a `_norm` copy at the target loudness (-16 LUFS by default) without clipping.
+
+### 25. Export New Version as Package
+- **Tools › Utils › Export New Version as Package**: packs the assets changed since the last export, to update the student computers.
+- Never exported: scenes, baked lighting, samples, `VRgarden Animations` and `VRgarden Sounds` (shared separately).
+
+All tool windows share the same look: a title banner and framed sections with tips on hover.
