@@ -2,7 +2,7 @@
 
 This VR template is ready to use with the Oculus Quest and the HTC Vive Pro. It includes examples of action-based locomotion, direct interactables, ray interactables, simple objects, physics-based objects, as well as actions such as climbing a ladder, moving with a lift, and cranking. It also introduces the concept of presence as a way to trigger events, in this case starting an animation. This version adds three new locomotion modes: jumping (the Y button on the Oculus), swimming and diving (using a breaststroke motion when you are in a body of water) and a boat moved with the triggers and grips.
 
-This update also includes a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com, as well as helper tools for lighting, lightmapping and optimisation (**Tools › VRgarden**).
+This update also includes a working version of Quixel Bridge for Unity 6 and other functions for animation (using Reallusion Character Creator), audio, material import and optimisation (available in the **Tools** menu).
 
 Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.3.2 or later.
 
@@ -79,39 +79,33 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - **Tools › Material › Material Importer**
 - Loads a Fab download folder (auto-detects BaseColor, Normal, Roughness, Gloss, Metalness, AO, Displacement, Opacity, ORM/ORDp), packs Metallic+Smoothness and Opacity into alpha like Bridge did, sets import settings, creates a URP/Lit material in `Megascans/Surfaces/<name>`.
 
-### 11. Timeline Clip Offset Tool rewritten
-- **Tools › Animation › Timeline Clip Offset Tool** (`Editor/TimelineOffsetEditor.cs`): saving and Undo fixed, 'Apply to all clips' limited to the selected character, Scene-view hook always active, normal selection kept (Shift only), no constant repainting, character ignored by the click, correct track-space conversion, facing direction option, typed position, Timeline refresh, clip markers in the Scene view.
-- Fills in the character, Timeline and Playable Director automatically from the selection.
-
-### 12. Boat
+### 11. Boat
 - `RowingBoat.cs` on the boat (tag **boat**), `BoatRowingProvider.cs` on `XR Origin > Locomotion > Row`.
 - Walk into the boat to sit down facing the bow; press any trigger or grip to push off from the shore.
 - Each hand is one oar: **trigger = forwards, grip = backwards**; one hand turns the boat. Smooth start and stop, the boat stays on the water.
 - **Forward Speed**, **Backward Speed** and **Turn Speed** sliders on the boat.
 - Exit (Y or B; Vive: trackpad): the boat returns to the nearest shore tagged **surface** and the player steps out.
 
-### 13. Lighting Check
+### 12. Lighting Check
 - Object **`* Lighting Check *`** in the Hierarchy.
 - Finds lighting and lightmapping problems based on Unity's [Lightmapping Troubleshooting Guide](https://discussions.unity.com/t/lightmapping-troubleshooting-guide/895352) and recommends fixes.
 - **VR safe** section: lighting settings checked against the wiki [Light Settings](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Light-Settings) page.
 - Scene lighting: lamps Baked with soft shadows, Light Probe Group, Baked GI, SSAO on `PC_Renderer`.
 
-### 14. Lightmap Model Check
-- **Tools › Material › Lightmap Model Check**
+### 13. Lightmap Model Check
 - Checks an imported model's lightmap UVs, static flags and materials (predicted reflectivity, half-metal warning) and recommends Lighting settings.
 
-### 15. Texture & Material Flip
-- **Tools › Material › Texture & Material Flip**
+### 14. Texture & Material Flip
 - Flip X, Y or XY, rotate 90°, with a preview; works on textures and on every texture of a material.
 
-### 16. Optimiser
-- **Tools › Performance › Optimiser** (select the FBX first)
+### 15. Optimiser
 - Based on the wiki [LOD](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/LOD) page.
-- Scene triangles, heaviest objects and objects without LOD; **Measure** plays the scene and reads draw calls, SetPass, shadow casters and texture memory.
+- Scene triangles, heaviest objects and objects without LOD;
+- **Measure** plays the scene and reads draw calls, SetPass, shadow casters and texture memory.
 - Level of detail of the selected model, with a checklist for smooth LOD transitions.
 
-### 17. Texel Density Checker
-**Tools › Animation › Texel Density Checker**. A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. 
+### 16. Texel Density Checker
+A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. 
 
 Select a mesh, pick your texture size and click a button:
 
@@ -124,22 +118,37 @@ Select a mesh, pick your texture size and click a button:
 Works with all render pipelines. Open it from **Tools ▸ Texel Density Checker**.
 Released under GPL-3.0-or-later, like the original add-on.
 
-### 18. Animation Browser
+### 17. Animation Browser
 - **Tools › Animation › Animation Browser**.
 - Scans a folder (and its subfolders) for Animator Controllers and lists their clips, with length, ⟳ for looping clips and **H** for Humanoid ones. Clips that no controller uses are grouped by the FBX file they come from.
 - **Drag** a clip, or a whole controller or file (all its clips), onto a Timeline Animation track.
 
-### 19. Attach Prop to Hand
+### 18. Attach Prop to Hand
 - **Tools › Animation › Attach Prop to Hand**.
 - Choose a Timeline clip (select it in the Timeline window, or drop its animation), a prop (a knife, a bottle…) and the left or right hand.
 - The prop is parented to the character's hand bone, so it follows the animation, and an **Activation track** shows it only while that clip plays.
 - **Props on this character** lists the props in each hand with a **Select** button, to rotate them into the grip.
 
-### 20. Fix Animations
-- **Tools › Animation › Fix Animations**. Drop the clip that doesn't play into **Drop a clip**, or check selected files or a whole folder.
+### 19. Fix Animations
+- Drop the clip that doesn't play into **Drop a clip**, or check selected files or a whole folder.
 - Clips made for an Unreal skeleton (pelvis, spine_01, thigh_l…) or downloaded from Mixamo (mixamorig:Hips…) are imported as Generic and only play on the exact same skeleton, e.g. a UE5 clip fails on a UE4 mannequin, a Mixamo walk does nothing on another character. The tool re-imports them as **Humanoid** so Unity retargets them onto any Humanoid character.
 - **Loop walk, run and idle clips** (by name) so they repeat when stretched on the Timeline instead of freezing after one cycle.
 - Works on selected files or a whole folder, with Bake Into Pose options for root rotation, height and position, and **Undo last fix**. Character models are left alone unless ticked.
+
+### 20. Character Creator Import
+- Import characters from Reallusion Character Creator in four easy steps
+- Incorporate the Clip Offset Tool 
+- 'Apply to all clips' limited to the selected character, Scene-view hook always active, normal selection kept (Shift only), no constant repainting, character ignored by the click, correct track-space conversion, facing direction option, typed position, Timeline refresh, clip markers in the Scene view.
+- Fills in the character, Timeline and Playable Director automatically from the selection.
+
+### 21. Timeline Trigger Zone
+- Start and Stop zones that can trigger Timelines, Animators and Events per zone
+
+### 22. Walk Path
+- An easy to setup walking along a spline at a matching speed with the animation. Stops when it bumps into something.
+
+### 23. Sound Browser
+- Play and loop sounds. Make an Audio Source with its settings, and normalise in LUFS (Loudness Units relative to Full Scale)
 
 
 
