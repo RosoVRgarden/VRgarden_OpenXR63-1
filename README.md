@@ -38,7 +38,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 
 ### 2. Gravity and jump (Oculus: Y button; Vive: left trackpad click)
 - **Jump Provider** (locomotion provider) on `XR Origin > Locomotion > Jump`. Use left controller Y button.
-- 
+  
 ### 3. Automatic doors (Door_Animation, Door_Sliding)
 - `AutoDoor.cs` on `Door_Animation > Door Trigger Zone`.
 - The door opens when the Player approaches (enters an invisible collider) and closes once the player is a door-width past the threshold; it reverses smoothly mid-swing.
