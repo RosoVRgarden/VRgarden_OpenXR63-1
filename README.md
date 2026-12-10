@@ -76,7 +76,7 @@ All scripts are in `Assets/VRgarden2026/Scripts` (editor tools in `Scripts/Edito
 - Interactive 'Sun Over The Day' bar (sunrise, solar noon, sunset) and Kelvin colour sliders.
 
 ### 10. Megascans / Fab manual material importer
-- **Tools › Material › Material Importer (Quixel Fab)**
+- **Tools › Material › Material Importer**
 - Loads a Fab download folder (auto-detects BaseColor, Normal, Roughness, Gloss, Metalness, AO, Displacement, Opacity, ORM/ORDp), packs Metallic+Smoothness and Opacity into alpha like Bridge did, sets import settings, creates a URP/Lit material in `Megascans/Surfaces/<name>`.
 
 ### 11. Timeline Clip Offset Tool rewritten

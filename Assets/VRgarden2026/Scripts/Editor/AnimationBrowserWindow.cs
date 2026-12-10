@@ -55,7 +55,7 @@ public class AnimationBrowserWindow : EditorWindow
     string m_DragTitle;
     Vector2 m_DragStart;
 
-    [MenuItem("Tools/Animation/Animation Browser", false, 1000)]
+    [MenuItem("Tools/Animation/Animation Browser", false, 1001)]
     static void Open()
     {
         var w = GetWindow<AnimationBrowserWindow>("Animation Browser");

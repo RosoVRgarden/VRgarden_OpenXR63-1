@@ -23,34 +23,51 @@ public class CharacterImportWindow : EditorWindow
     string m_SourceFbx, m_SourceJson, m_SourceTextures;
     string m_ImportedFbx;                  // asset path of the imported character
     string m_ImportMessage = "";
+    string m_CharacterName = "";          // name of the character's folder in _Characters
 
     void DrawImportStep()
     {
         VRgardenStyles.BeginSection("1. Import from Character Creator", "The folder exported from Character Creator: the .fbx, its .json and its textures folder. It is copied into " + k_CharacterFolder + ".");
+        // Same layout as the Material Importer: load / clear, then the name.
         using (new EditorGUILayout.HorizontalScope())
         {
-            EditorGUILayout.LabelField(string.IsNullOrEmpty(m_Source) ? "No folder chosen" : m_Source, EditorStyles.textField);
-            if (GUILayout.Button(new GUIContent("Choose…", "Pick the exported character folder on your computer."), GUILayout.Width(80)))
+            if (GUILayout.Button(new GUIContent("Load character from a folder…", "Pick the folder exported from Character Creator on your computer."), GUILayout.Height(26)))
             {
                 string f = EditorUtility.OpenFolderPanel("Character Creator export folder", string.IsNullOrEmpty(m_Source) ? "" : m_Source, "");
-                if (!string.IsNullOrEmpty(f)) { m_Source = f; CheckSource(); m_ImportMessage = ""; }
+                if (!string.IsNullOrEmpty(f))
+                {
+                    m_Source = f;
+                    CheckSource();
+                    m_ImportMessage = "";
+                    m_CharacterName = m_SourceFbx != null ? System.IO.Path.GetFileNameWithoutExtension(m_SourceFbx) : System.IO.Path.GetFileName(f.TrimEnd('/', '\\'));
+                }
+                GUIUtility.ExitGUI();
+            }
+            if (GUILayout.Button(new GUIContent("Clear", "Forget the chosen folder."), GUILayout.Width(60), GUILayout.Height(26)))
+            {
+                m_Source = m_SourceFbx = m_SourceJson = m_SourceTextures = null;
+                m_CharacterName = "";
+                m_ImportMessage = "";
                 GUIUtility.ExitGUI();
             }
         }
+        GUILayout.Space(6);
+        m_CharacterName = EditorGUILayout.TextField(new GUIContent("Character Name", "Used for the character's folder in " + k_CharacterFolder + "."), m_CharacterName);
         if (!string.IsNullOrEmpty(m_Source))
         {
+            EditorGUILayout.LabelField(new GUIContent("   From: " + m_Source, m_Source), EditorStyles.miniLabel);
             Check(m_SourceFbx, "FBX file", "the character (.fbx)");
             Check(m_SourceJson, "JSON file", "the material settings (.json) exported with it");
             Check(m_SourceTextures, "textures folder", "the textures folder exported with it");
             GUILayout.Space(4);
-            bool ok = m_SourceFbx != null && m_SourceJson != null && m_SourceTextures != null;
+            bool ok = m_SourceFbx != null && m_SourceJson != null && m_SourceTextures != null && !string.IsNullOrWhiteSpace(m_CharacterName);
             using (new EditorGUI.DisabledScope(!ok))
                 if (GUILayout.Button(new GUIContent("Import into " + k_CharacterFolder, "Copies the whole folder into the project (a new folder if one with that name exists)."), GUILayout.Height(26)))
                     ImportSource();
         }
         GUILayout.Space(4);
         if (!string.IsNullOrEmpty(m_ImportMessage)) EditorGUILayout.HelpBox(m_ImportMessage, MessageType.Info);
-        else EditorGUILayout.HelpBox("Click Choose and select a folder that has your character (.fbx), textures and .json file.", MessageType.Info);
+        else EditorGUILayout.HelpBox("Click Load character from a folder and select a folder that has your character (.fbx), textures and .json file.", MessageType.Info);
         VRgardenStyles.EndSection();
     }
 
@@ -76,12 +93,13 @@ public class CharacterImportWindow : EditorWindow
     void ImportSource()
     {
         if (!AssetDatabase.IsValidFolder(k_CharacterFolder)) AssetDatabase.CreateFolder("Assets", "_Characters");
-        string dest = AssetDatabase.GenerateUniqueAssetPath(k_CharacterFolder + "/" + System.IO.Path.GetFileName(m_Source.TrimEnd('/', '\\')));
+        string name = string.Join("_", m_CharacterName.Trim().Split(System.IO.Path.GetInvalidFileNameChars()));
+        string dest = AssetDatabase.GenerateUniqueAssetPath(k_CharacterFolder + "/" + name);
         try
         {
-            EditorUtility.DisplayProgressBar("Character Import", "Copying " + System.IO.Path.GetFileName(m_Source), 0.2f);
+            EditorUtility.DisplayProgressBar("Character Creator Import", "Copying " + System.IO.Path.GetFileName(m_Source), 0.2f);
             CopyFolder(m_Source, dest);
-            EditorUtility.DisplayProgressBar("Character Import", "Importing (textures can take a while)", 0.5f);
+            EditorUtility.DisplayProgressBar("Character Creator Import", "Importing (textures can take a while)", 0.5f);
             AssetDatabase.Refresh();
         }
         catch (System.Exception e) { m_ImportMessage = "Couldn't copy the folder: " + e.Message; return; }
@@ -240,7 +258,7 @@ public class CharacterImportWindow : EditorWindow
         // Show it in the Timeline window, ready for clips to be dragged in.
         Selection.activeGameObject = go;
         ShowTimeline(director);
-        Debug.Log("[Character Import] Timeline '" + path + "' " + verb + " " + go.name + ", with its Animation Track bound to it.", timeline);
+        Debug.Log("[Character Creator Import] Timeline '" + path + "' " + verb + " " + go.name + ", with its Animation Track bound to it.", timeline);
     }
 
     GameObject m_Character;
@@ -265,8 +283,8 @@ public class CharacterImportWindow : EditorWindow
 
     struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
 
-    [MenuItem("Tools/Animation/Character Import", false, 1001)]
-    public static void ShowWindow() => GetWindow<CharacterImportWindow>("Character Import");
+    [MenuItem("Tools/Animation/Character Creator Import", false, 1000)]
+    public static void ShowWindow() => GetWindow<CharacterImportWindow>("Character Creator Import");
 
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).
     void OnEnable()
@@ -365,7 +383,7 @@ public class CharacterImportWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Character Import", "Import a Character Creator character, build it, give it a Timeline, then place where its clips start.");
+        VRgardenStyles.Banner("Character Creator Import", "Import a Character Creator character, build it, give it a Timeline, then place where its clips start.");
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         DrawImportStep();
         DrawBuildStep();

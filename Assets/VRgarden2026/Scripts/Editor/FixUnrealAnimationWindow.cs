@@ -37,7 +37,7 @@ public class FixUnrealAnimationWindow : EditorWindow
     Vector2 m_Scroll;
     string m_Report;
 
-    [MenuItem("Tools/Animation/Fix Animations", false, 1002)]
+    [MenuItem("Tools/Animation/Fix Animations", false, 1006)]
     static void OpenWindow() => Open(Selection.objects.Where(o =>
     {
         // Models or folders selected in the Project window are loaded straight away.
