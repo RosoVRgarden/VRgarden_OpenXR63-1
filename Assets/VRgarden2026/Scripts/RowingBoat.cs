@@ -105,6 +105,17 @@ public class RowingBoat : MonoBehaviour
         transform.SetPositionAndRotation(newPos, newRot);
     }
 
+    static readonly RaycastHit[] s_Hits = new RaycastHit[16];
+    Transform m_Player;
+    Transform Player
+    {
+        get
+        {
+            if (m_Player == null) { var o = FindFirstObjectByType<Unity.XR.CoreUtils.XROrigin>(); if (o != null) m_Player = o.transform; }
+            return m_Player;
+        }
+    }
+
     /// <summary>True if the hull fits on open water at this position: inside the water volume and nothing solid under its corners.</summary>
     public bool CanBeAt(Vector3 position, Quaternion rotation)
     {
@@ -116,11 +127,14 @@ public class RowingBoat : MonoBehaviour
             Vector3 corner = position + rotation * local;
             if (!OnWater(corner)) return false;
 
-            foreach (var hit in Physics.RaycastAll(corner + Vector3.up * 1.5f, Vector3.down, 2f, ~0, QueryTriggerInteraction.Ignore))
+            // Runs every frame while rowing: a reused buffer, no memory allocated.
+            int n = Physics.RaycastNonAlloc(corner + Vector3.up * 1.5f, Vector3.down, s_Hits, 2f, ~0, QueryTriggerInteraction.Ignore);
+            for (int h = 0; h < n; h++)
             {
-                if (hit.collider.transform.IsChildOf(transform)) continue;                               // our own hull
-                if (hit.collider.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>() != null) continue;   // the player
-                return false;                                                                             // floor, shore, wall...
+                var t = s_Hits[h].collider.transform;
+                if (t.IsChildOf(transform)) continue;                                                    // our own hull
+                if (Player != null && t.IsChildOf(Player)) continue;                                     // the player
+                return false;                                                                            // floor, shore, wall...
             }
         }
         return true;

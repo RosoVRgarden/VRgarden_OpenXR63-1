@@ -356,15 +356,21 @@ public class BoatRowingProvider : LocomotionProvider
         dir.y = 0f;
         dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : -boat.transform.right;
         Vector3 target = point + dir * m_StepInDistance;
-        foreach (var hit in Physics.RaycastAll(target + Vector3.up * 2f, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+        // The nearest ground under the step (not the boat, not the player); reused buffer, no allocation.
+        int n = Physics.RaycastNonAlloc(target + Vector3.up * 2f, Vector3.down, s_Hits, 4f, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        for (int i = 0; i < n; i++)
         {
-            if (hit.collider.transform.IsChildOf(boat.transform) || hit.collider.GetComponentInParent<XROrigin>() != null) continue;
+            var hit = s_Hits[i];
+            if (hit.distance >= best || hit.collider.transform.IsChildOf(boat.transform) || hit.collider.GetComponentInParent<XROrigin>() != null) continue;
+            best = hit.distance;
             target.y = hit.point.y;
-            break;
         }
         point = target;
         return true;
     }
+
+    static readonly RaycastHit[] s_Hits = new RaycastHit[16];
 
     void PlaceStanding(Vector3 p)
     {

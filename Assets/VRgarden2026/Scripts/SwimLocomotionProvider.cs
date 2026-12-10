@@ -202,6 +202,8 @@ public class SwimLocomotionProvider : LocomotionProvider
         if (m_JumpRestorePending) RestoreJumps();
     }
 
+    static readonly RaycastHit[] s_Hits = new RaycastHit[16];
+
     void Update()
     {
         if (m_XROrigin == null || m_LeftHand == null || m_RightHand == null)
@@ -452,11 +454,15 @@ public class SwimLocomotionProvider : LocomotionProvider
         dir.y = 0f;
         dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.ProjectOnPlane(m_XROrigin.Camera.transform.forward, Vector3.up).normalized;
         m_ExitLanding = m_ExitEdge + dir * m_StepInDistance;
-        foreach (var hit in Physics.RaycastAll(m_ExitLanding + Vector3.up * 2f, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+        // The nearest ground under the landing (not the player); reused buffer, no allocation.
+        int n = Physics.RaycastNonAlloc(m_ExitLanding + Vector3.up * 2f, Vector3.down, s_Hits, 4f, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        for (int i = 0; i < n; i++)
         {
-            if (hit.collider.GetComponentInParent<XROrigin>() != null) continue;
+            var hit = s_Hits[i];
+            if (hit.distance >= best || hit.collider.GetComponentInParent<XROrigin>() != null) continue;
+            best = hit.distance;
             m_ExitLanding.y = hit.point.y;
-            break;
         }
 
         m_Exiting = true;

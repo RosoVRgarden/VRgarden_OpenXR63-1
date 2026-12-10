@@ -10,10 +10,6 @@ public class Player : MonoBehaviour
     public Animator myAnimationController;
     //bool door = true;
 
-    void Start() 
-    {
-        
-    }
 
     // Update is called once per frame
     void Update() 
@@ -28,7 +24,7 @@ public class Player : MonoBehaviour
                 //print("something is detected");
                 //print(hit.collider.gameObject.tag);
 
-                if (hit.collider.gameObject.tag == "door") 
+                if (hit.collider.CompareTag("door")) 
                 { 
                     //print("There is a door!");
                     myAnimationController.SetBool("door_open", true);
