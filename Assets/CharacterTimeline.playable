@@ -105,7 +105,7 @@ MonoBehaviour:
   m_Name: AnimationPlayableAsset
   m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.AnimationPlayableAsset
   m_Clip: {fileID: -203655887218126122, guid: 6e4abb351e39d4c24bdd3cef85fd0271, type: 3}
-  m_Position: {x: 1.536297, y: 9.5006835e-17, z: -4.315727}
+  m_Position: {x: 0.9232728, y: 9.3989416e-17, z: -4.269907}
   m_EulerAngles: {x: 0, y: 0, z: 0}
   m_UseTrackMatchFields: 1
   m_MatchTargetFields: 63

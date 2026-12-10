@@ -65,7 +65,6 @@ public class FixUnrealAnimationWindow : EditorWindow
         // Drop the clip (or its FBX) that doesn't play: it is checked straight away.
         var drop = EditorGUILayout.ObjectField(new GUIContent("Drop a clip", "Drag the animation clip that doesn't play (from the Project window, the Animation Browser or the Timeline), or its FBX file. It is checked straight away."), null, typeof(Object), false);
         if (drop is UnityEngine.Timeline.AnimationPlayableAsset tl) drop = tl.clip;          // a clip dragged from the Timeline
-        if (drop is UnityEngine.Timeline.TimelineClip) drop = null;
         if (drop != null)
         {
             LoadSelection(new[] { drop });

@@ -106,6 +106,9 @@ public class TimelineOffsetEditor : EditorWindow
         // 2. Not found in any timeline: still use it as the character (only when asked with Use Selected).
         if (onlyAnimated) return false;
         m_Character = selected;
+        m_Timeline = null;          // no Timeline animates it: don't keep the previous character's one
+        m_Director = null;
+        m_SelectedClip = null;
         m_OtherTimelines = null;
         return true;
     }
