@@ -48,7 +48,9 @@ public class CharacterImportWindow : EditorWindow
                 if (GUILayout.Button(new GUIContent("Import into " + k_CharacterFolder, "Copies the whole folder into the project (a new folder if one with that name exists)."), GUILayout.Height(26)))
                     ImportSource();
         }
+        GUILayout.Space(4);
         if (!string.IsNullOrEmpty(m_ImportMessage)) EditorGUILayout.HelpBox(m_ImportMessage, MessageType.Info);
+        else EditorGUILayout.HelpBox("Click Choose and select a folder that has your character (.fbx), textures and .json file.", MessageType.Info);
         VRgardenStyles.EndSection();
     }
 
@@ -127,7 +129,8 @@ public class CharacterImportWindow : EditorWindow
         GUILayout.Space(4);
         if (GUILayout.Button(new GUIContent("Open Import Characters" + (fbx != null ? " with " + fbx.name : ""), "Opens Reallusion › Import Characters in a tab next to the Hierarchy" + (fbx != null ? ", with this character chosen." : ".")), GUILayout.Height(26)))
             OpenReallusion(fbx);
-        EditorGUILayout.LabelField("   In Import Characters: press Build, then drag the built prefab into the scene and select it.", EditorStyles.wordWrappedMiniLabel);
+        GUILayout.Space(4);
+        EditorGUILayout.HelpBox("Go to Reallusion > Import Characters: select the character and press Build. Then drag the new prefab into the scene and select it.", MessageType.Info);
         VRgardenStyles.EndSection();
     }
 
@@ -192,20 +195,34 @@ public class CharacterImportWindow : EditorWindow
     }
 
     /// <summary>A new Timeline for the character: asset, Playable Director on the character, Animation Track bound to its Animator.</summary>
+    static TimelineAsset ExistingTimeline(string characterName) =>
+        AssetDatabase.LoadAssetAtPath<TimelineAsset>(k_TimelineFolder + "/" + characterName + " Timeline.playable");
+
+    void UseTimeline(TimelineAsset timeline) => BindTimeline(m_Character, timeline, AssetDatabase.GetAssetPath(timeline), "linked to");
+
     void CreateTimeline()
     {
         var go = m_Character;
-        var animator = go.GetComponent<Animator>() ?? go.GetComponentInChildren<Animator>();
-        if (animator == null) animator = Undo.AddComponent<Animator>(go);
-
         if (!AssetDatabase.IsValidFolder(k_CharacterFolder)) AssetDatabase.CreateFolder("Assets", "_Characters");
         if (!AssetDatabase.IsValidFolder(k_TimelineFolder)) AssetDatabase.CreateFolder(k_CharacterFolder, "Timelines");
         string path = AssetDatabase.GenerateUniqueAssetPath(k_TimelineFolder + "/" + go.name + " Timeline.playable");
         var timeline = ScriptableObject.CreateInstance<TimelineAsset>();
         AssetDatabase.CreateAsset(timeline, path);
-        var track = timeline.CreateTrack<AnimationTrack>(null, go.name);
+        timeline.CreateTrack<AnimationTrack>(null, go.name);
         EditorUtility.SetDirty(timeline);
         AssetDatabase.SaveAssets();
+        BindTimeline(go, timeline, path, "created for");
+    }
+
+    /// <summary>The character's Playable Director plays this Timeline, and its Animation Track is bound to the character's Animator.</summary>
+    void BindTimeline(GameObject go, TimelineAsset timeline, string path, string verb)
+    {
+        Animator animator = go.GetComponent<Animator>();                 // (not '??': Unity's missing objects aren't C# null)
+        if (animator == null) animator = go.GetComponentInChildren<Animator>();
+        if (animator == null) animator = Undo.AddComponent<Animator>(go);
+        var track = timeline.GetOutputTracks().OfType<AnimationTrack>().FirstOrDefault(t => !t.isSubTrack && t.name == go.name);
+        if (track == null) track = timeline.GetOutputTracks().OfType<AnimationTrack>().FirstOrDefault(t => !t.isSubTrack);
+        if (track == null) { track = timeline.CreateTrack<AnimationTrack>(null, go.name); EditorUtility.SetDirty(timeline); AssetDatabase.SaveAssets(); }
 
         var director = go.GetComponent<PlayableDirector>();
         if (director == null) director = Undo.AddComponent<PlayableDirector>(go);
@@ -223,7 +240,7 @@ public class CharacterImportWindow : EditorWindow
         // Show it in the Timeline window, ready for clips to be dragged in.
         Selection.activeGameObject = go;
         ShowTimeline(director);
-        Debug.Log("[Character Import] Timeline '" + path + "' created for " + go.name + ", with an Animation Track bound to it.", timeline);
+        Debug.Log("[Character Import] Timeline '" + path + "' " + verb + " " + go.name + ", with its Animation Track bound to it.", timeline);
     }
 
     GameObject m_Character;
@@ -391,10 +408,26 @@ public class CharacterImportWindow : EditorWindow
         if (m_Character != null && m_Timeline == null)
         {
             GUILayout.Space(6);
-            if (GUILayout.Button(new GUIContent("Create a Timeline for " + m_Character.name,
-                    "Makes a Timeline asset in " + k_TimelineFolder + ", a Playable Director on the character, and an Animation Track bound to it: drag animations onto that track."), GUILayout.Height(26)))
-                CreateTimeline();
+            if (string.IsNullOrEmpty(m_Character.scene.path))
+                // Reallusion's preview scene (or a scene never saved): a Director made here would be lost.
+                EditorGUILayout.HelpBox("'" + m_Character.name + "' is in a temporary scene (e.g. Reallusion's preview), not in your scene. " +
+                    "Go back to your scene, drag the built prefab (" + k_CharacterFolder + "/…/Prefabs) into it, select it, then create its Timeline.", MessageType.Warning);
+            else
+            {
+                var existing = ExistingTimeline(m_Character.name);
+                if (existing != null)
+                {
+                    if (GUILayout.Button(new GUIContent("Use " + existing.name, "A Timeline for this character already exists (" + AssetDatabase.GetAssetPath(existing) + "): the character gets a Playable Director for it, bound to its Animation Track."), GUILayout.Height(26)))
+                        UseTimeline(existing);
+                    GUILayout.Space(2);
+                }
+                if (GUILayout.Button(new GUIContent((existing != null ? "Create a new Timeline for " : "Create a Timeline for ") + m_Character.name,
+                        "Makes a Timeline asset in " + k_TimelineFolder + ", a Playable Director on the character, and an Animation Track bound to it: drag animations onto that track."), GUILayout.Height(existing != null ? 20 : 26)))
+                    CreateTimeline();
+            }
         }
+        GUILayout.Space(4);
+        EditorGUILayout.HelpBox("Select the character in the scene and press Use Selected, so you can create a Timeline that lets you add animation clips. The clips are in Tools > Animation > Animation Browser.", MessageType.Info);
         VRgardenStyles.EndSection();
 
         if (m_Timeline == null || m_Character == null)
@@ -413,12 +446,12 @@ public class CharacterImportWindow : EditorWindow
         var clips = CharacterClips();
         if (clips.Count == 0)
         {
-            EditorGUILayout.HelpBox($"'{m_Character.name}' has no animation clips in this Timeline yet: drag animations (e.g. from the Animation Browser) onto its track in the Timeline window.", MessageType.Info);
+            EditorGUILayout.HelpBox($"'{m_Character.name}' has no animation clips in this Timeline yet: drag animations from the Animation Browser tool onto its track in the Timeline window.", MessageType.Info);
             EditorGUILayout.EndScrollView();
             return;
         }
 
-        VRgardenStyles.BeginSection("Clips", "Which clips move, and what the Scene view shows.");
+        VRgardenStyles.BeginSection("4. Clips Positioning", "Where the character's clips start: Shift+click in the Scene view, or type a position (Manual mode).");
         m_ApplyToAllClips = EditorGUILayout.ToggleLeft(new GUIContent($"Apply offset to all clips of {m_Character.name} ({clips.Count})",
             "Ticked: Shift+click (or Apply typed position) moves every clip of the character, and new clips dropped on its track (e.g. from the Animation Browser) get the same position" + (m_SetFacing ? " and facing" : "") + " straight away.\nUnticked: choose one clip below; only that one moves."), m_ApplyToAllClips);
 
@@ -449,11 +482,11 @@ public class CharacterImportWindow : EditorWindow
         m_SetFacing = EditorGUILayout.ToggleLeft("Set facing direction", m_SetFacing);
         if (m_SetFacing)
             m_FacingY = EditorGUILayout.Slider("Facing (Y angle)", m_FacingY, 0f, 360f);
+        GUILayout.Space(4);
+        EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
         VRgardenStyles.EndSection();
 
-        VRgardenStyles.BeginSection("Clip Position");
-        EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
-        GUILayout.Space(8);
+        VRgardenStyles.BeginSection("Manual mode", "Type the position where the clips start, then press Apply typed position.");
         m_TargetWorld = EditorGUILayout.Vector3Field("Position", Tidy(m_TargetWorld));
         GUILayout.Space(8);
         if (GUILayout.Button("Apply typed position"))
