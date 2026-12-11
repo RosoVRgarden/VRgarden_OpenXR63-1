@@ -2,7 +2,7 @@
 
 This VR template is ready to use with the Oculus Quest and the HTC Vive Pro. It includes examples of action-based locomotion, direct interactables, ray interactables, simple objects, physics-based objects, as well as actions such as climbing a ladder, moving with a lift, and cranking. It also introduces the concept of presence as a way to trigger events, in this case starting an animation. This version adds three new locomotion modes: jumping (the Y button on the Oculus), swimming and diving (using a breaststroke motion when you are in a body of water) and a boat moved with the triggers and grips.
 
-This update also includes a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com, as well as helper tools for characters, animation, sound, materials, lighting and optimisation (**Tools** menu: Animation, Audio, Material, Performance, Utils).
+This update also includes a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com, as well as helper tools for characters, animation, sound, materials, lighting and optimisation.
 
 Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.3.2 or later.
 
