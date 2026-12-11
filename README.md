@@ -57,7 +57,7 @@ Notes: On the Meta controller, the **trigger** is under your index finger and th
 - Simple Interactable + Poke Filter sphere; the lift starts on press (Select) anywhere on the button with colour feedback. 
 - **Poke Interactor** on each hand (fingertip).
 
-  ### 7. Boat
+### 7. Boat
 - `RowingBoat.cs` on the boat (tag **boat**), `BoatRowingProvider.cs` on `XR Origin > Locomotion > Row`.
 - Walk into the boat to sit down facing the bow; press any trigger or grip to push off from the shore.
 - Each hand is one oar: **trigger = forwards, grip = backwards**; one hand turns the boat. Smooth start and stop, the boat stays on the water.
