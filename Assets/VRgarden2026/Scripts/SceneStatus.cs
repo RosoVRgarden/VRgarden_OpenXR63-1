@@ -11,4 +11,15 @@ using UnityEngine;
 [AddComponentMenu("VR Helpers/Scene Status")]
 public class SceneStatus : MonoBehaviour
 {
+#if UNITY_EDITOR
+    // The Transform does nothing here, so it is hidden in the Inspector (it cannot be removed).
+    void OnValidate() => HideTransform();
+    void Reset() => HideTransform();
+
+    void HideTransform()
+    {
+        if ((transform.hideFlags & HideFlags.HideInInspector) == 0)
+            transform.hideFlags |= HideFlags.HideInInspector;
+    }
+#endif
 }

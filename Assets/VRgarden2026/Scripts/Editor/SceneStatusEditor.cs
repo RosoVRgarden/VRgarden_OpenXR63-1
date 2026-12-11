@@ -65,14 +65,15 @@ public class SceneStatusEditor : Editor
         if (m_Sections == null || EditorApplication.timeSinceStartup - m_LastGather > interval)
             Refresh();
 
+        VRgardenStyles.Banner("Scene Status", "The scene's player, objects, models and settings, checked for VR.");
         using (new EditorGUILayout.HorizontalScope())
         {
-            EditorGUILayout.LabelField("Scene Status", s_Title);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Refresh", GUILayout.Width(55))) Refresh();
+            if (GUILayout.Button("Refresh", EditorStyles.miniButton, GUILayout.Width(55))) Refresh();
         }
-        GUILayout.Space(8);   // space between heading and body
+        GUILayout.Space(2);
 
+        VRgardenStyles.BeginSection("Summary");
         // Colour legend: a dot and one word each.
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -87,8 +88,9 @@ public class SceneStatusEditor : Editor
         if (Application.isPlaying)
             EditorGUILayout.LabelField("Play mode: values update live.", EditorStyles.miniLabel);
 
-        EditorGUILayout.Space(6);
+        EditorGUILayout.Space(4);
         DrawIssues();
+        VRgardenStyles.EndSection();
 
         foreach (var s in m_Sections)
             DrawSection(s);
@@ -209,19 +211,14 @@ public class SceneStatusEditor : Editor
         int warnings = s.rows.Count(r => (r.level == Level.Warn || r.level == Level.Bad) && !ignored.Contains(KeyOf(s, r)));
         string title = s.title + (warnings > 0 ? $"   ({warnings} to check)" : "");
 
-        bool open = SessionState.GetBool(key, true);
-        bool newOpen = EditorGUILayout.Foldout(open, title, true, s_SectionTitle);
-        if (newOpen != open) SessionState.SetBool(key, newOpen);
-        if (!newOpen) return;
-
-        using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+        if (VRgardenStyles.BeginFoldSection(key, title))
         {
             if (!string.IsNullOrEmpty(s.intro))
                 EditorGUILayout.LabelField(s.intro, s_Tip);
             foreach (var r in s.rows)
                 DrawRow(r);
         }
-        EditorGUILayout.Space(4);
+        VRgardenStyles.EndSection();
     }
 
     void DrawRow(Row r)

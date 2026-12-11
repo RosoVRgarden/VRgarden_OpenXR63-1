@@ -1486,7 +1486,7 @@ GameObject:
   m_IsActive: 1
 --- !u!4 &462108873
 Transform:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 2
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -5427,7 +5427,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SceneStatus
 --- !u!4 &1633635563
 Transform:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 2
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
