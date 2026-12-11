@@ -130,7 +130,7 @@ Tools menu brings tools to help with animation, audio, material and performance.
 - **Walk speed** to match the walking animation (no sliding feet), or 0 to spread the walk over the Timeline. At the end of the path it waits while the Timeline carries on.
 - **Stop when it bumps into something**: a *Bump sensor* capsule stops the character and returns it to its first pose; **Log bumps in the Console** shows what it touched.
 
-  ### 7. Sound Browser
+### 7. Sound Browser
 - **Tools › Audio › Sound Browser**: lists the sounds of the `VRgarden Sounds` folder (or any folder), by subfolder, with length and search.
 - Click a sound to play it, click again to stop; **Loop** to check background sounds.
 - **Make an Audio Source**: a 3D Audio Source with the sound (Play on Awake and Loop on, Output Master, Spatial Blend 1, Min/Max Distance 5/10 m).
