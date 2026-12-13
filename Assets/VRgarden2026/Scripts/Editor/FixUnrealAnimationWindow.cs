@@ -31,9 +31,11 @@ public class FixUnrealAnimationWindow : EditorWindow
     bool m_IncludeModels;
     bool m_BakeRotation = true, m_BakeY = true, m_BakeXZ;
     bool m_LoopCycles = true;
+    bool m_StandingPose = true;
     bool m_ShowHelp;
     List<Item> m_Items = new List<Item>();
     Dictionary<string, ModelImporterAnimationType> m_Undo = new Dictionary<string, ModelImporterAnimationType>();
+    Dictionary<string, HumanDescription> m_UndoPose = new Dictionary<string, HumanDescription>();
     Vector2 m_Scroll;
     string m_Report;
 
@@ -110,6 +112,9 @@ public class FixUnrealAnimationWindow : EditorWindow
         }
         m_LoopCycles = EditorGUILayout.ToggleLeft(new GUIContent("Loop walk, run and idle clips",
             "Clips whose name contains walk, run, jog, idle, loop, sprint, breath or swim get Loop Time, so they repeat when stretched on the Timeline instead of freezing after one cycle. Other clips are left as they are."), m_LoopCycles);
+        m_StandingPose = EditorGUILayout.ToggleLeft(new GUIContent("Straighten the set-up pose",
+            "A clip downloaded on its own (e.g. a Mixamo walk without a T-pose) sets its avatar up from its first frame, often with bent knees. " +
+            "On other characters the knees then bend backwards and the feet cross. Ticked: the legs are set straight and the arms out to the sides before the clip is converted."), m_StandingPose);
         VRgardenStyles.EndSection();
 
         VRgardenStyles.BeginSection("Files to fix", "● needs fixing · ✔ already Humanoid · – not an Unreal or Mixamo file. Untick a file to leave it out.", GUILayout.ExpandHeight(true));
@@ -196,6 +201,11 @@ public class FixUnrealAnimationWindow : EditorWindow
             it.state = State.NeedsFix;
             it.info = it.skeleton + " · Humanoid, wrong avatar (no animation) → fix";
         }
+        else if (imp.animationType == ModelImporterAnimationType.Human && !hasMesh && PoseProblem(imp, path, false) is string bent)
+        {
+            it.state = State.NeedsFix;
+            it.info = it.skeleton + " · Humanoid, set up with " + bent + " → straighten";
+        }
         else if (imp.animationType == ModelImporterAnimationType.Human)
         {
             var av = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
@@ -273,6 +283,19 @@ public class FixUnrealAnimationWindow : EditorWindow
             imp.SaveAndReimport();
         }
 
+        int straightened = 0;
+        m_UndoPose.Clear();
+        if (m_StandingPose)
+            foreach (var it in targets)
+            {
+                var imp = (ModelImporter)AssetImporter.GetAtPath(it.path);
+                var before = imp.humanDescription;
+                if (PoseProblem(imp, it.path, true) == null) continue;
+                m_UndoPose[it.path] = before;
+                imp.SaveAndReimport();
+                straightened++;
+            }
+
         foreach (var it in targets)
         {
             var av = AssetDatabase.LoadAllAssetsAtPath(it.path).OfType<Avatar>().FirstOrDefault();
@@ -283,7 +306,86 @@ public class FixUnrealAnimationWindow : EditorWindow
                    (problems.Count > 0 ? "\nCould not make a valid Humanoid avatar for: " + string.Join(", ", problems) + ". Open its Rig tab › Configure… to check the bones." : "");
         Debug.Log("[Fix Animations] " + m_Report);
         Build(m_Items.Select(i => i.path).ToList());
-        m_Report = "Fixed " + ok + " of " + targets.Count + " file(s)." + (problems.Count > 0 ? " Problems: " + string.Join(", ", problems) : "");
+        m_Report = "Fixed " + ok + " of " + targets.Count + " file(s)." + (straightened > 0 ? " " + straightened + " set up standing straight." : "") +
+                   (problems.Count > 0 ? " Problems: " + string.Join(", ", problems) : "");
+    }
+
+    // ------------------------------------------------------------------ set-up pose
+
+    /// The pose a Humanoid avatar is set up from must stand straight: legs straight down, arms out to the sides.
+    /// A clip downloaded without a T-pose is set up from its first frame instead. Returns what is off
+    /// (e.g. "knees bent 40°"), or null when the pose is fine. apply = straighten it in the importer (then re-import).
+    static string PoseProblem(ModelImporter imp, string path, bool apply)
+    {
+        var hd = imp.humanDescription;
+        if (hd.human == null || hd.human.Length == 0 || hd.skeleton == null || hd.skeleton.Length == 0) return null;
+        var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (asset == null) return null;
+        var go = Object.Instantiate(asset);
+        go.hideFlags = HideFlags.HideAndDontSave;
+        try
+        {
+            var byName = new Dictionary<string, Transform>();
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))
+                if (t != go.transform && !byName.ContainsKey(t.name)) byName[t.name] = t;
+            foreach (var sb in hd.skeleton)
+                if (byName.TryGetValue(sb.name, out var t)) { t.localPosition = sb.position; t.localRotation = sb.rotation; }
+            var human = new Dictionary<string, Transform>();
+            foreach (var hb in hd.human)
+                if (byName.TryGetValue(hb.boneName, out var t)) human[hb.humanName] = t;
+            Transform B(string n) => human.TryGetValue(n, out var t) ? t : null;
+
+            var up = go.transform.up;
+            var lArm = B("LeftUpperArm"); var rArm = B("RightUpperArm");
+            Vector3 leftward = lArm != null && rArm != null ? Vector3.ProjectOnPlane(lArm.position - rArm.position, up).normalized : -go.transform.right;
+            var forward = Vector3.Cross(up, leftward);
+
+            float knee = 0f, arm = 0f;
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                var u = B(side + "UpperLeg"); var l = B(side + "LowerLeg"); var f = B(side + "Foot");
+                if (u != null && l != null && f != null) knee = Mathf.Max(knee, Vector3.Angle(l.position - u.position, f.position - l.position));
+                var a = B(side + "UpperArm"); var fa = B(side + "LowerArm"); var h = B(side + "Hand");
+                var outward = side == "Left" ? leftward : -leftward;
+                if (a != null && fa != null) arm = Mathf.Max(arm, Vector3.Angle(fa.position - a.position, outward));
+                if (fa != null && h != null) arm = Mathf.Max(arm, Vector3.Angle(h.position - fa.position, outward));
+            }
+            var parts = new List<string>();
+            if (knee >= 8f) parts.Add("knees bent " + Mathf.RoundToInt(knee) + "°");
+            if (arm >= 15f) parts.Add("arms " + Mathf.RoundToInt(arm) + "° from a T-pose");
+            if (parts.Count == 0) return null;
+            if (!apply) return string.Join(", ", parts);
+
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                Point(B(side + "UpperLeg"), B(side + "LowerLeg"), -up);
+                Point(B(side + "LowerLeg"), B(side + "Foot"), -up);
+                var foot = B(side + "Foot"); var toes = B(side + "Toes");
+                if (foot != null && toes != null)
+                {
+                    var d = toes.position - foot.position;
+                    float h = Vector3.Dot(d, up);
+                    Point(foot, toes, forward * Vector3.ProjectOnPlane(d, up).magnitude + up * h);   // toes straight ahead, same tilt
+                }
+                var outward = side == "Left" ? leftward : -leftward;
+                Point(B(side + "UpperArm"), B(side + "LowerArm"), outward);
+                Point(B(side + "LowerArm"), B(side + "Hand"), outward);
+            }
+            var skeleton = hd.skeleton;
+            for (int i = 0; i < skeleton.Length; i++)
+                if (byName.TryGetValue(skeleton[i].name, out var t)) skeleton[i].rotation = t.localRotation;
+            hd.skeleton = skeleton;
+            imp.humanDescription = hd;
+            return string.Join(", ", parts);
+        }
+        finally { Object.DestroyImmediate(go); }
+    }
+
+    /// Turns bone a so that its child b lies in the given direction.
+    static void Point(Transform a, Transform b, Vector3 direction)
+    {
+        if (a == null || b == null) return;
+        a.rotation = Quaternion.FromToRotation(b.position - a.position, direction) * a.rotation;
     }
 
     void UndoLast()
@@ -301,6 +403,13 @@ public class FixUnrealAnimationWindow : EditorWindow
             }
         }
         finally { AssetDatabase.StopAssetEditing(); }
+        foreach (var kv in m_UndoPose)
+        {
+            if (!(AssetImporter.GetAtPath(kv.Key) is ModelImporter imp) || imp.animationType != ModelImporterAnimationType.Human) continue;
+            imp.humanDescription = kv.Value;
+            imp.SaveAndReimport();
+        }
+        m_UndoPose.Clear();
         int count = m_Undo.Count;
         m_Undo.Clear();
         Build(m_Items.Select(i => i.path).ToList());

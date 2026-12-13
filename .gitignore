@@ -9,9 +9,11 @@
 /[Uu]ser[Ss]ettings/
 
 # VRgarden
-**/VRgarden Animations/
-**/Reallusion/
+Assets/VRgarden Animations/
+Assets/Reallusion/
 Assets/VRgarden Animations.meta
+Assets/_Characters/
+!Assets/_Characters/RigAvatar/
 
 # MemoryCaptures can get excessive in size.
 /[Mm]emoryCaptures/
