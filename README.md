@@ -2,11 +2,9 @@
 
 This VR template is ready to use with the Oculus Quest and the HTC Vive Pro. It includes examples of action-based locomotion, direct interactables, ray interactables, simple objects, physics-based objects, as well as actions such as climbing a ladder, moving with a lift, and cranking. It also introduces the concept of presence as a way to trigger events, in this case starting an animation. This version adds new locomotion modes: jumping (the Y button on the Oculus), swimming, rowing and diving (using a breaststroke motion).
 
-This update also includes a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com, as well as helper tools for characters, animation, sound, materials, lighting and optimisation.
+This update also includes a working version of Quixel Bridge for Unity 6 and a manual import when using Quixel textures from Fab.com, as well as many helper tools for characters, animation, sound, materials, lighting and optimisation.
 
 Requires Unity 6000.3.23f1 or later, with XR Interaction Toolkit 3.3.2 or later.
-
-Thanks to Another Creative Technologist, C-Through and ValemVR for their tutorials.
 
 ## VR hands controls
 
@@ -88,8 +86,6 @@ Notes: On the Meta controller, the **trigger** is under your index finger and th
 
 ## Tools Menu
 
-Tools menu brings tools to help with animation, audio, material and performance.
-
 ### 1. Animation Browser
 - **Tools › Animation › Animation Browser**.
 - Scans a folder (and its subfolders) for Animator Controllers and lists their clips, with length, ⟳ for looping clips and **H** for Humanoid ones. Clips that no controller uses are grouped by the FBX file they come from.
@@ -117,38 +113,41 @@ Tools menu brings tools to help with animation, audio, material and performance.
 - **4. Clips Positioning**: Shift + click in the Scene view (or Manual mode) to place where the clips start, like the Timeline Clip Offset Tool.
 - Rewritten. Timeline Clip Offset Tool: saving and Undo fixed, 'Apply to all clips' limited to the selected character, Scene-view hook always active, normal selection kept (Shift only), no constant repainting, character ignored by the click, correct track-space conversion, facing direction option, typed position, Timeline refresh, clip markers in the Scene view.
 
-### 5. Timeline Trigger Zone
+### 5. Metahuman Import
+**Tools › Animation › Metahuman Import**: GoDNA is a plugin by Dani (Danikakes) that brings Unreal Engine MetaHumans directly into Godot. We use GoDNA to export a Metahuman character and made a plugin to import the character into Unity. It has the same functionalities as the Character Creator Import above. 
+
+### 6. Timeline Trigger Zone
 - **Tools › Animation › Timeline Trigger Zone** (`TimelineTrigger.cs` on a trigger collider).
 - **Start zone** or **Stop zone**: walking in plays or stops one or more Timelines, Animators (fire a trigger, play a state, set a bool, switch off) and **Events** (call a function on any object).
 - Loops, end action (hide the characters, keep the last pose or go back to the first pose), hidden until triggered, play again.
 - Saves resources: characters don't animate before or after their Timeline plays. The zone is see-through in the Scene view (blue = start, red = stop) and invisible in Play mode.
 - From a script: `TimelineRunner.For(director).Play(loops, endAction)` / `.Stop(endAction)`.
 
-### 6. Walk Path
+### 7. Walk Path
 - **Tools › Animation › Walk Path** (`WalkPath.cs` on the character).
 - The character walks along a spline (Unity Splines package) while its Timeline plays, facing the way it goes; **Create a path** makes a first spline.
 - **Walk speed** to match the walking animation (no sliding feet), or 0 to spread the walk over the Timeline. At the end of the path it waits while the Timeline carries on.
 - **Stop when it bumps into something**: a *Bump sensor* capsule stops the character and returns it to its first pose; **Log bumps in the Console** shows what it touched.
 
-### 7. Sound Browser
+### 8. Sound Browser
 - **Tools › Audio › Sound Browser**: lists the sounds of the `VRgarden Sounds` folder (or any folder), by subfolder, with length and search.
 - Click a sound to play it, click again to stop; **Loop** to check background sounds.
 - **Make an Audio Source**: a 3D Audio Source with the sound (Play on Awake and Loop on, Output Master, Spatial Blend 1, Min/Max Distance 5/10 m).
 - **Normalise**: measures loudness in LUFS (ITU-R BS.1770 / EBU R128) and saves a `_norm` copy at the target loudness (-16 LUFS by default) without clipping.
 
-### 8. Material importer (for Megascans / Fab)
+### 9. Material importer (for Megascans / Fab)
 - **Tools › Material › Material Importer**
 - Loads a Fab download folder (auto-detects BaseColor, Normal, Roughness, Gloss, Metalness, AO, Displacement, Opacity, ORM/ORDp), packs Metallic+Smoothness and Opacity into alpha like Bridge did, sets import settings, creates a URP/Lit material in `Megascans/Surfaces/<name>`.
 
-### 9. Lightmap Model Check
+### 10. Lightmap Model Check
 - **Tools › Material › Lightmap Model Check**
 - Checks an imported model's lightmap UVs, static flags and materials (predicted reflectivity, half-metal warning) and recommends Lighting settings.
 
-### 10. Texture & Material Flip
+### 11. Texture & Material Flip
 - **Tools › Material › Texture & Material Flip**
 - Flip X, Y or XY, rotate 90°, with a preview; works on textures and on every texture of a material.
 
-### 11. Texel Density Checker
+### 12. Texel Density Checker
 **Tools › Material › Texel Density Checker**. A Unity editor tool for measuring and fixing **texel density**, so every model in a scene gets the same texture sharpness. It is a C# port of [Texel Density Checker](https://mrven.artstation.com/projects/e0Odaw) by Ivan "mrven" Vostrikov and contributors. It keeps the add-on's formulas, presets and colour gradient. Requires some testing. Works with all render pipelines.
 Released under GPL-3.0-or-later, like the original add-on.
 
@@ -159,7 +158,7 @@ Select a mesh, pick your texture size and click a button:
 - **Select** faces or UV islands by texel density or UV space
 - **Visualise** texel density, UV islands, UV space and distortion with a checker material and colour overlays in the Scene view
 
-### 12. Optimiser
+### 13. Optimiser
 - **Tools › Performance › Optimiser** (select the FBX first)
 - Based on the wiki [LOD](https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/LOD) page.
 - Scene triangles, heaviest objects and objects without LOD; **Measure** plays the scene and reads draw calls, SetPass, shadow casters and texture memory.
