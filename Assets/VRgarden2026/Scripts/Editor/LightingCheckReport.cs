@@ -162,12 +162,19 @@ public class LightingCheckReport
 
     void DrawRow(Row r)
     {
+        // Follow-on lines (no label) sit closer to the line they continue.
+        if (string.IsNullOrEmpty(r.label)) GUILayout.Space(-5);
         using (new EditorGUILayout.HorizontalScope())
         {
-            var old = m_Dot.normal.textColor;
-            m_Dot.normal.textColor = ColorOf(r.level);
-            GUILayout.Label(new GUIContent("●", r.tip), m_Dot, GUILayout.Width(14));
-            m_Dot.normal.textColor = old;
+            // Follow-on lines (no label, e.g. "0 mixed" under Modes) have no dot of their own.
+            if (string.IsNullOrEmpty(r.label)) GUILayout.Space(18);
+            else
+            {
+                var old = m_Dot.normal.textColor;
+                m_Dot.normal.textColor = ColorOf(r.level);
+                GUILayout.Label(new GUIContent("●", r.tip), m_Dot, GUILayout.Width(14));
+                m_Dot.normal.textColor = old;
+            }
 
             GUILayout.Label(new GUIContent(r.label, r.tip), GUILayout.Width(170));
             GUILayout.Label(new GUIContent(r.value, r.tip), m_Value);
@@ -198,6 +205,20 @@ public class LightingCheckReport
 
     static bool ContributesGI(GameObject go) =>
         (GameObjectUtility.GetStaticEditorFlags(go) & StaticEditorFlags.ContributeGI) != 0;
+
+    /// Opens the Lighting window on one of its tabs (Scene, Environment, Baked Lightmaps…).
+    static void OpenLightingTab(string tab)
+    {
+        EditorApplication.ExecuteMenuItem("Window/Rendering/Lighting");
+        var type = typeof(Editor).Assembly.GetType("UnityEditor.LightingWindow");
+        var window = type != null ? Resources.FindObjectsOfTypeAll(type).FirstOrDefault() as EditorWindow : null;
+        if (window == null) return;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+        var names = type.GetField("m_ModeStrings", flags)?.GetValue(window) as GUIContent[];
+        int index = names == null ? -1 : System.Array.FindIndex(names, c => c != null && c.text == tab);
+        if (index >= 0) type.GetMethod("SetSelectedTabIndex", flags)?.Invoke(window, new object[] { index });
+        window.Repaint();
+    }
 
     static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
 
@@ -258,8 +279,8 @@ public class LightingCheckReport
             s.Add(ind < 32 ? Level.Warn : ind >= 256 && ind <= 512 ? Level.Good : Level.Info, "Indirect Samples", ind + " (256–512)",
                 (ind < 32 ? "Too low: noisy bounce light and bright speckles (fireflies).\n\n" : ind < 256 ? "Quick-test value (32–128): use 256–512 for the final bake; denoisers need at least 256.\n\n" : ind > 512 ? "High-end value (500–2000+): smoother but much longer bakes.\n\n" : "") +
                 "Rays for bounced light: low = noisy, high = smooth. If fireflies remain, raise it further and use a denoiser (OIDN). (Unity guide ch. 13, 14, 16)" + k_Wiki);
-            s.Add(env < 32 ? Level.Warn : env <= 128 ? Level.Good : Level.Info, "Environment Samples", env + " (32–128)",
-                (env < 32 ? "Too low: sky lighting will be noisy.\n\n" : env > 128 ? "Higher than typical: slightly longer bakes.\n\n" : "") +
+            s.Add(env < 32 || env > 128 ? Level.Warn : Level.Good, "Environment Samples", env + " (32–128)",
+                (env < 32 ? "Too low: sky lighting will be noisy.\n\n" : env > 128 ? "Higher than needed: longer bakes for no visible gain. Set it between 32 and 128.\n\n" : "") +
                 "Rays for the skybox / environment lighting. Raise it if sky lighting is noisy (check by turning off the other lights). (Unity guide ch. 13)" + k_Wiki);
             s.Add(b == 0 ? Level.Bad : b < 2 ? Level.Warn : b <= 3 ? Level.Good : Level.Info, "Bounces", b + " (2–3)",
                 (b == 0 ? "No bounce light will be baked.\n\n" : b < 2 ? "Too few: flat, dark interiors.\n\n" : b > 3 ? "Slower bakes: 5–10 only for interiors with bright walls.\n\n" : "") +
@@ -323,6 +344,13 @@ public class LightingCheckReport
         if (realtime > 8)
             s.Add(Level.Info, "Realtime lights", realtime + " (8 or fewer, sun not counted)",
                 "Many realtime lights are costly. Bake the ones that never move or change." + k_Wiki);
+        // The recommended value in brackets is only useful when the setting differs from it;
+        // any setting outside the recommendation is orange (check), never just blue (info).
+        foreach (var r in s.rows)
+        {
+            if (r.level == Level.Good) r.value = System.Text.RegularExpressions.Regex.Replace(r.value, @"\s*\([^()]*\)$", "");
+            else if (r.level == Level.Info) r.level = Level.Warn;
+        }
         return s;
     }
 
@@ -353,8 +381,13 @@ public class LightingCheckReport
         if (ls.realtimeGI)
             s.Add(Level.Warn, "Realtime GI", "On",
                 "Realtime GI together with Baked GI makes bakes much longer and costs performance at runtime. Turn it off unless you need it. (Unity guide ch. 24)");
-        s.Add(Level.Info, "Lightmapper", ls.lightmapper.ToString().Replace("Progressive", "Progressive "),
-            "GPU is much faster. If a bake fails or looks wrong, try the other one and update the graphics driver. (Unity guide ch. 1)");
+        string mapper = ls.lightmapper.ToString();
+        bool gpu = mapper.EndsWith("GPU");
+        var mapperRow = s.Add(gpu ? Level.Good : Level.Warn, "Lightmapper", mapper.Replace("Progressive", "Progressive ").Replace("UnityCompute", "Unity Compute "),
+            (gpu ? "GPU bakes much faster. " : "CPU bakes are much slower: switch to a GPU lightmapper in the Lighting window (Scene tab). ") +
+            "If a bake fails or looks wrong, try the other one and update the graphics driver. (Unity guide ch. 1)");
+        mapperRow.button = "Select";
+        mapperRow.action = () => OpenLightingTab("Scene");
 
 
 #pragma warning disable 618 // Auto Generate is marked obsolete in Unity 6.3 but still shown in the Lighting window
@@ -447,10 +480,16 @@ public class LightingCheckReport
         if (RenderSettings.ambientIntensity <= 0f && mode == AmbientMode.Skybox)
             s.Add(Level.Info, "Intensity Multiplier", "0", "No ambient light from the sky.");
 
+        // Reflection Bounces: 1 is enough for VR; each extra bounce renders the reflection probes again.
+        int rb = RenderSettings.reflectionBounces;
         bool hasMetal = renderers.Any(r => r.sharedMaterials.Any(IsMetallic));
-        if (hasMetal && RenderSettings.reflectionBounces <= 1)
-            s.Add(Level.Info, "Reflection Bounces", RenderSettings.reflectionBounces.ToString(),
-                "Metal objects reflecting each other look black. Raise Bounces under Environment Reflections. (Unity guide ch. 2)");
+        var bounceRow = s.Add(rb <= 1 ? Level.Good : rb == 2 ? Level.Warn : Level.Bad, "Reflection Bounces", rb <= 1 ? rb.ToString() : rb + " (1)",
+            (rb <= 1 ? "1 bounce: reflections show the scene, but a reflective object seen inside another one's reflection looks black. That is fine in most VR scenes."
+                     : "Each extra bounce renders the reflection probes again: longer probe bakes and more memory. Set it back to 1 under Environment Reflections" +
+                       (rb == 2 ? ", unless metal objects really need to show each other's reflections." : ".")) +
+            (hasMetal && rb <= 1 ? " This scene has metallic materials: if two of them face each other and look black, try 2." : "") + " (Unity guide ch. 2)");
+        bounceRow.button = "Select";
+        bounceRow.action = () => OpenLightingTab("Environment");
 
         // Screen Space Ambient Occlusion (URP renderer feature): costly in VR, flag it so it can be turned off later.
         var urp = GraphicsSettings.currentRenderPipeline;
@@ -483,9 +522,11 @@ public class LightingCheckReport
         int rt = lights.Count(l => l.lightmapBakeType == LightmapBakeType.Realtime);
         int mixed = lights.Count(l => l.lightmapBakeType == LightmapBakeType.Mixed);
         int bk = lights.Count(l => l.lightmapBakeType == LightmapBakeType.Baked);
-        s.Add(Level.Info, "Modes", $"{rt} realtime · {mixed} mixed · {bk} baked",
-            "Baked: cheapest, no realtime specular. Mixed: baked bounce + realtime light. Realtime: fully dynamic, no bounce unless baked separately. (Unity guide ch. 5, 7)",
-            GameObjects(lights));
+        // One line per mode, each selecting its own lights.
+        const string modesTip = "Baked: cheapest, no realtime specular. Mixed: baked bounce + realtime light. Realtime: fully dynamic, no bounce unless baked separately. (Unity guide ch. 5, 7)";
+        s.Add(Level.Info, "Modes", rt + " realtime", modesTip, GameObjects(lights.Where(l => l.lightmapBakeType == LightmapBakeType.Realtime).ToArray()));
+        s.Add(Level.Info, "", mixed + " mixed", modesTip, GameObjects(lights.Where(l => l.lightmapBakeType == LightmapBakeType.Mixed).ToArray()));
+        s.Add(Level.Info, "", bk + " baked", modesTip, GameObjects(lights.Where(l => l.lightmapBakeType == LightmapBakeType.Baked).ToArray()));
 
         // Light that contributes nothing to the bake
         var noBake = bakedLights.Where(l => l.intensity <= 0f || l.color.maxColorComponent <= 0.01f).ToArray();
@@ -557,8 +598,9 @@ public class LightingCheckReport
                 "Nothing will be baked. Tick Static (Contribute Global Illumination and Reflection Probe Static) on walls, floors and other non-moving objects. (Unity guide ch. 1)");
             return s;
         }
-        s.Add(Level.Info, "Static", $"{lightmapped.Length} lightmapped · {byProbes} by light probes",
-            "Static = Contribute GI and Reflection Probe Static ticked. Lightmaps for large static surfaces; Light Probes for small props save lightmap space. (Unity guide ch. 1)");
+        const string staticTip = "Static = Contribute GI and Reflection Probe Static ticked. Lightmaps for large static surfaces; Light Probes for small props save lightmap space. (Unity guide ch. 1)";
+        s.Add(Level.Info, "Static", lightmapped.Length + " lightmapped", staticTip, GameObjects(lightmapped));
+        s.Add(Level.Info, "", byProbes + " by light probes", staticTip, GameObjects(contributors.Where(r => r.receiveGI == ReceiveGI.LightProbes).ToArray()));
 
         // Static for lighting needs both flags: Contribute GI alone is baked but missing from reflection probes.
         var noReflection = contributors.Where(r => (GameObjectUtility.GetStaticEditorFlags(r.gameObject) & StaticEditorFlags.ReflectionProbeStatic) == 0).ToArray();
