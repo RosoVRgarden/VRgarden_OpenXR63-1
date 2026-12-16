@@ -116,8 +116,8 @@ Notes: On the Meta controller, the **trigger** is under your index finger and th
 ### 5. Metahuman Import
 **Tools › Animation › Metahuman Import**: GoDNA is a plugin by Dani (Danikakes) that brings Unreal Engine MetaHumans directly into Godot. We use GoDNA to export a Metahuman character and made a plugin to import the character into Unity. It has the same functionalities as the Character Creator Import above. 
 
-### 6. Timeline Trigger Zone
-- **Tools › Animation › Timeline Trigger Zone** (`TimelineTrigger.cs` on a trigger collider).
+### 6. Multi Trigger Zone
+- **Tools › Animation › Multi Trigger Zone** (`TimelineTrigger.cs` on a trigger collider).
 - **Start zone** or **Stop zone**: walking in plays or stops one or more Timelines, Animators (fire a trigger, play a state, set a bool, switch off) and **Events** (call a function on any object).
 - Loops, end action (hide the characters, keep the last pose or go back to the first pose), hidden until triggered, play again.
 - Saves resources: characters don't animate before or after their Timeline plays. The zone is see-through in the Scene view (blue = start, red = stop) and invisible in Play mode.

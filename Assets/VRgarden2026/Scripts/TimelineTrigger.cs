@@ -12,7 +12,7 @@ using UnityEngine.Rendering;
 /// One zone can control several Timelines, and also Animators (fire a trigger, play a state, set a bool),
 /// for animations that don't use a Timeline, switch objects (or scripts inside them) off or on, and call functions on any object (When the player walks in). Until a Timeline plays, and after it ends, its characters'
 /// Animators are switched off (or the characters hidden), so they cost nothing while nobody is watching.
-/// Set it up with Tools › Animation › Timeline Trigger Zone, or add it to any object with a collider.
+/// Set it up with Tools › Animation › Multi Trigger Zone, or add it to any object with a collider.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class TimelineTrigger : MonoBehaviour

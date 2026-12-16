@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Playables;
 
 /// <summary>
-/// Tools › Animation › Timeline Trigger Zone.
+/// Tools › Animation › Multi Trigger Zone.
 /// Start zones play their Timelines when the player walks in (a set number of times, then the characters
 /// are hidden or frozen so they cost nothing). Stop zones stop them. One zone can control several Timelines.
 /// </summary>
@@ -25,8 +25,6 @@ public class TimelineTriggerWindow : EditorWindow
     bool m_ChangeEnv, m_NoSkybox = true;
     List<TimelineTrigger.PlantAction> m_Plants = new List<TimelineTrigger.PlantAction>();
     Color m_Background = new Color(0.12f, 0.12f, 0.12f);
-    TimelineTrigger.BackgroundSource m_BackgroundSource = TimelineTrigger.BackgroundSource.SameAsEnvironment;
-    TimelineTrigger.EnvironmentSource m_EnvSource = TimelineTrigger.EnvironmentSource.Gradient;
     Color m_Sky = new Color(0.45f, 0.45f, 0.5f), m_Equator = new Color(0.3f, 0.3f, 0.3f), m_Ground = new Color(0.15f, 0.14f, 0.12f), m_Flat = new Color(0.3f, 0.3f, 0.3f);
     Collider m_Collider;
     int m_Loops = 1;
@@ -43,10 +41,10 @@ public class TimelineTriggerWindow : EditorWindow
     bool HasTargets => Chosen.Any() || ChosenAnimators.Any() || ChosenObjects.Any() || ChosenPlants.Any() || m_ChangeEnv;
     bool IsStart => m_Type == TimelineTrigger.ZoneType.Start;
 
-    [MenuItem("Tools/Animation/Timeline Trigger Zone", false, 1004)]
+    [MenuItem("Tools/Animation/Multi Trigger Zone", false, 1004)]
     static void Open()
     {
-        var w = GetWindow<TimelineTriggerWindow>("Timeline Trigger");
+        var w = GetWindow<TimelineTriggerWindow>("Multi Trigger Zone");
         w.minSize = new Vector2(340, 380);
     }
 
@@ -70,8 +68,9 @@ public class TimelineTriggerWindow : EditorWindow
             m_Objects = t.Objects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
             m_SwitchBack = t.switchBackWhenLeaving;
             m_Plants = t.Plants.Select(p => new TimelineTrigger.PlantAction { plant = p.plant, stagesPerVisit = p.stagesPerVisit }).ToList();
-            m_ChangeEnv = t.changeEnvironment; m_NoSkybox = t.turnOffSkybox; m_Background = t.backgroundColor; m_BackgroundSource = t.background; m_EnvSource = t.environmentSource;
+            m_ChangeEnv = t.changeEnvironment; m_NoSkybox = t.turnOffSkybox; m_Background = t.backgroundColor;
             m_Sky = t.skyColor; m_Equator = t.equatorColor; m_Ground = t.groundColor; m_Flat = t.ambientColor;
+            m_Background = t.BackgroundColor;
             m_Loops = t.loops; m_PlayAgain = t.playAgain; m_Hidden = t.hiddenUntilTriggered; m_End = t.atTheEnd; m_WhenStopped = t.whenStopped;
             return;
         }
@@ -87,7 +86,7 @@ public class TimelineTriggerWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s), Wild Harvest plant(s), the environment lighting and/or event(s).");
+        VRgardenStyles.Banner("Multi Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s), Wild Harvest plant(s), the environment lighting and/or event(s).");
         m_Page = EditorGUILayout.BeginScrollView(m_Page);   // the whole window scrolls when it is small
 
         // Type
@@ -214,38 +213,23 @@ public class TimelineTriggerWindow : EditorWindow
         if (m_ChangeEnv)
         {
             GUILayout.Space(4);
-            m_NoSkybox = EditorGUILayout.ToggleLeft(new GUIContent("Turn off the skybox", "Removes the Skybox material. The camera shows the background colour instead."), m_NoSkybox);
+            m_NoSkybox = EditorGUILayout.ToggleLeft(new GUIContent("Turn off the skybox", "Removes the Skybox material. The camera shows its background colour instead."), m_NoSkybox);
             GUILayout.Space(4);
-            m_EnvSource = (TimelineTrigger.EnvironmentSource)GUILayout.Toolbar((int)m_EnvSource, new[] {
-                new GUIContent("Gradient", "Sky, equator and ground colours (light from above, the sides and below)."),
-                new GUIContent("Color", "One colour from every direction.") });
-            if (m_EnvSource == TimelineTrigger.EnvironmentSource.Gradient)
+            using (new EditorGUILayout.HorizontalScope())
             {
-                m_Sky = EditorGUILayout.ColorField(new GUIContent("Sky Color"), m_Sky, true, false, true);
-                m_Equator = EditorGUILayout.ColorField(new GUIContent("Equator Color"), m_Equator, true, false, true);
-                m_Ground = EditorGUILayout.ColorField(new GUIContent("Ground Color"), m_Ground, true, false, true);
-            }
-            else m_Flat = EditorGUILayout.ColorField(new GUIContent("Ambient Color"), m_Flat, true, false, true);
-            if (m_NoSkybox)
-            {
-                GUILayout.Space(4);
-                bool gradient = m_EnvSource == TimelineTrigger.EnvironmentSource.Gradient;
-                m_BackgroundSource = (TimelineTrigger.BackgroundSource)EditorGUILayout.Popup(new GUIContent("Background", "What the player sees where the sky was (Camera › Environment › Background)."),
-                    (int)m_BackgroundSource, new[] { gradient ? "Same as Equator Color" : "Same as Ambient Color", "Custom" });
-                if (m_BackgroundSource == TimelineTrigger.BackgroundSource.Custom)
-                    m_Background = EditorGUILayout.ColorField(new GUIContent("   Background Color"), m_Background);
-                else if (gradient)
-                    EditorGUILayout.LabelField("   A background is one colour: it takes the horizon (Equator) colour.", EditorStyles.wordWrappedMiniLabel);
+                GUILayout.Label(new GUIContent("Camera Background", "What the player sees where the sky was (Camera › Environment › Background)."), GUILayout.Width(130));
+                m_Background = EditorGUILayout.ColorField(m_Background);
+                var cam = Camera.main;
+                using (new EditorGUI.DisabledScope(cam == null))
+                    if (GUILayout.Button(new GUIContent("Select", "Select the Main Camera (its Environment › Background)."), GUILayout.Width(55)))
+                    { Selection.activeGameObject = cam.gameObject; EditorGUIUtility.PingObject(cam.gameObject); }
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button(new GUIContent("Use current", "Start from the scene's current environment colours (Lighting window › Environment)."), GUILayout.Width(100)))
-                {
-                    m_Sky = RenderSettings.ambientSkyColor; m_Equator = RenderSettings.ambientEquatorColor; m_Ground = RenderSettings.ambientGroundColor; m_Flat = RenderSettings.ambientLight;
-                    var cam = Camera.main;
-                    if (cam != null) m_Background = cam.backgroundColor;
-                }
+                GUILayout.Label(new GUIContent("Lighting Color", "The ambient light from every direction (Lighting window › Environment › Environment Lighting)."), GUILayout.Width(130));
+                m_Flat = EditorGUILayout.ColorField(GUIContent.none, m_Flat, true, false, true);
+                if (GUILayout.Button(new GUIContent("Select", "Open the Lighting window on its Environment tab."), GUILayout.Width(55)))
+                    OpenLightingEnvironment();
             }
         }
         VRgardenStyles.EndSection();
@@ -343,6 +327,20 @@ public class TimelineTriggerWindow : EditorWindow
         }
         var type = action == TimelineTrigger.AnimatorDo.FireTrigger ? AnimatorControllerParameterType.Trigger : AnimatorControllerParameterType.Bool;
         return ac.parameters.Where(p => p.type == type).Select(p => p.name).ToArray();
+    }
+
+    /// <summary>Opens the Lighting window on its Environment tab.</summary>
+    static void OpenLightingEnvironment()
+    {
+        EditorApplication.ExecuteMenuItem("Window/Rendering/Lighting");
+        var type = typeof(Editor).Assembly.GetType("UnityEditor.LightingWindow");
+        var window = type != null ? Resources.FindObjectsOfTypeAll(type).FirstOrDefault() as EditorWindow : null;
+        if (window == null) return;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+        var names = type.GetField("m_ModeStrings", flags)?.GetValue(window) as GUIContent[];
+        int index = names == null ? -1 : System.Array.FindIndex(names, c => c != null && c.text == "Environment");
+        if (index >= 0) type.GetMethod("SetSelectedTabIndex", flags)?.Invoke(window, new object[] { index });
+        window.Repaint();
     }
 
     /// <summary>How many growth stages the plant has (its Growth Stages list), or 0 if unknown.</summary>
@@ -447,7 +445,8 @@ public class TimelineTriggerWindow : EditorWindow
             EditorUtility.SetDirty(vars);
             PrefabUtility.RecordPrefabInstancePropertyModifications(vars);
         }
-        t.changeEnvironment = m_ChangeEnv; t.turnOffSkybox = m_NoSkybox; t.backgroundColor = m_Background; t.background = m_BackgroundSource; t.environmentSource = m_EnvSource;
+        t.changeEnvironment = m_ChangeEnv; t.turnOffSkybox = m_NoSkybox; t.backgroundColor = m_Background;
+        t.background = TimelineTrigger.BackgroundSource.Custom; t.environmentSource = TimelineTrigger.EnvironmentSource.Color;
         t.skyColor = m_Sky; t.equatorColor = m_Equator; t.groundColor = m_Ground; t.ambientColor = m_Flat;
         t.loops = m_Loops;
         t.playAgain = m_PlayAgain;
@@ -462,7 +461,7 @@ public class TimelineTriggerWindow : EditorWindow
 
         string names = string.Join(", ", list.Select(d => "'" + d.name + "'").Concat(t.animators.Select(a => "'" + a.animator.name + "' (" + k_DoNames[(int)a.action].ToLower() + (a.action == TimelineTrigger.AnimatorDo.SwitchOff ? "" : " " + a.name) + ")"))
             .Concat(t.plants.Select(p => "'" + p.plant.name + "' (grows " + p.stagesPerVisit + " stage" + (p.stagesPerVisit == 1 ? "" : "s") + " per visit)"))
-            .Concat(m_ChangeEnv ? new[] { "the environment lighting (" + (m_NoSkybox ? "skybox off, " : "") + (m_EnvSource == TimelineTrigger.EnvironmentSource.Gradient ? "gradient" : "colour") + ")" } : new string[0])
+            .Concat(m_ChangeEnv ? new[] { "the environment lighting (" + (m_NoSkybox ? "skybox off, " : "") + "one colour)" } : new string[0])
             .Concat(t.objects.Select(o => "'" + o.target.name + (o.part != null ? " › " + ObjectNames.NicifyVariableName(o.part.GetType().Name) : "") + "' (" + k_ObjectDoNames[(int)o.action].ToLower() + (t.switchBackWhenLeaving ? ", back when leaving" : "") + ")")));
         if (IsStart && list.Count > 0)
         {

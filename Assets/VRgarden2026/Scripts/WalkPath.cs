@@ -5,7 +5,7 @@ using UnityEngine.Splines;
 
 /// <summary>
 /// Moves a character along a spline path, facing the way it walks.
-/// With a Timeline: it walks only while the Timeline plays (e.g. started by a Timeline Trigger Zone).
+/// With a Timeline: it walks only while the Timeline plays (e.g. started by a Multi Trigger Zone).
 /// Without one: it walks from the start.
 /// Walk speed matches the walking animation (no sliding feet); 0 = the walk is spread over the Timeline's playback.
 /// The walk never stops the Timeline: at the end of the path the character waits while the

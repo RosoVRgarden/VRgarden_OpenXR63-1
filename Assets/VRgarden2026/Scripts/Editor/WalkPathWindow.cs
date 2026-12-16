@@ -9,7 +9,7 @@ using UnityEngine.Timeline;
 /// <summary>
 /// Tools › Animation › Walk Path.
 /// Makes a character walk along a spline, at the speed of its walking animation, while its Timeline plays
-/// (works with the Timeline Trigger Zone).
+/// (works with the Multi Trigger Zone).
 /// </summary>
 public class WalkPathWindow : EditorWindow
 {
@@ -79,7 +79,7 @@ public class WalkPathWindow : EditorWindow
         }
         using (new EditorGUILayout.HorizontalScope())
         {
-            m_Timeline = (PlayableDirector)EditorGUILayout.ObjectField(new GUIContent("Timeline", "Walks only while this Timeline plays (e.g. started by a Timeline Trigger Zone). Empty: walks from the start of the game."), m_Timeline, typeof(PlayableDirector), true);
+            m_Timeline = (PlayableDirector)EditorGUILayout.ObjectField(new GUIContent("Timeline", "Walks only while this Timeline plays (e.g. started by a Multi Trigger Zone). Empty: walks from the start of the game."), m_Timeline, typeof(PlayableDirector), true);
             SelectButton(m_Timeline);
         }
         var trigger = m_Timeline != null ? FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(t => t.zoneType == TimelineTrigger.ZoneType.Start && t.Timelines.Contains(m_Timeline)) : null;
