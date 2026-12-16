@@ -9,7 +9,7 @@ using UnityEngine.Playables;
 ///  • Start zone: plays its Timelines (a set number of loops), then hides or freezes the characters.
 ///  • Stop zone: stops its Timelines straight away.
 /// One zone can control several Timelines, and also Animators (fire a trigger, play a state, set a bool),
-/// for animations that don't use a Timeline, and call functions on any object (When the player walks in). Until a Timeline plays, and after it ends, its characters'
+/// for animations that don't use a Timeline, switch objects (or scripts inside them) off or on, and call functions on any object (When the player walks in). Until a Timeline plays, and after it ends, its characters'
 /// Animators are switched off (or the characters hidden), so they cost nothing while nobody is watching.
 /// Set it up with Tools › Animation › Timeline Trigger Zone, or add it to any object with a collider.
 /// </summary>
@@ -19,6 +19,17 @@ public class TimelineTrigger : MonoBehaviour
     public enum ZoneType { Start, Stop }
     public enum EndAction { HideCharacters, KeepLastPose, BackToFirstPose }   // same order as TimelineRunner.EndAction
     public enum AnimatorDo { FireTrigger, PlayState, BoolOn, BoolOff, SwitchOff }
+    public enum ObjectDo { TurnOff, TurnOn, Toggle }
+
+    /// <summary>What the zone does to one object (or one script, renderer or collider inside it) when the player walks in.</summary>
+    [System.Serializable]
+    public class ObjectAction
+    {
+        public GameObject target;
+        [Tooltip("Empty = the whole object. Otherwise one script, renderer or collider of the object (or of one of its children).")]
+        public Component part;
+        public ObjectDo action = ObjectDo.TurnOff;
+    }
 
     /// <summary>What the zone does to one Animator when the player walks in.</summary>
     [System.Serializable]
@@ -37,6 +48,10 @@ public class TimelineTrigger : MonoBehaviour
     public List<PlayableDirector> timelines = new List<PlayableDirector>();
     [Tooltip("Animators (animations without a Timeline) this zone controls.")]
     public List<AnimatorAction> animators = new List<AnimatorAction>();
+    [Tooltip("Objects (or scripts inside them) this zone turns off or on, e.g. the Water System when the player walks indoors.")]
+    public List<ObjectAction> objects = new List<ObjectAction>();
+    [Tooltip("Switch the objects back as they were when the player walks out of the zone.")]
+    public bool switchBackWhenLeaving;
     [Tooltip("Functions called when the player walks in: drag an object, then choose one of its functions (e.g. a light's SetActive, an AudioSource's Play, your own script).")]
     public UnityEvent whenPlayerEntersZone = new UnityEvent();
     [SerializeField, HideInInspector] PlayableDirector timeline;   // older single-Timeline zones: moved into the list
@@ -62,6 +77,8 @@ public class TimelineTrigger : MonoBehaviour
     /// <summary>The Timelines this zone controls (none missing).</summary>
     public IEnumerable<PlayableDirector> Timelines => (timelines ?? new List<PlayableDirector>()).Where(t => t != null);
     public IEnumerable<AnimatorAction> Animators => (animators ?? new List<AnimatorAction>()).Where(a => a != null && a.animator != null);
+    public IEnumerable<ObjectAction> Objects => (objects ?? new List<ObjectAction>()).Where(o => o != null && o.target != null);
+    int m_PlayerInside;   // player colliders inside the zone (the XR Origin can have several)
 
     void Reset() => GetComponent<Collider>().isTrigger = true;
 
@@ -85,7 +102,7 @@ public class TimelineTrigger : MonoBehaviour
         rb.useGravity = false;
         var r = GetComponent<Renderer>();
         if (r != null) r.enabled = false;                              // the zone is invisible
-        if (!Timelines.Any() && !Animators.Any() && whenPlayerEntersZone.GetPersistentEventCount() == 0) { Debug.LogWarning(name + ": no Timeline or Animator to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
+        if (!Timelines.Any() && !Animators.Any() && !Objects.Any() && whenPlayerEntersZone.GetPersistentEventCount() == 0) { Debug.LogWarning(name + ": nothing to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
         if (zoneType == ZoneType.Start)
             foreach (var t in Timelines) TimelineRunner.For(t);       // takes the Timelines over (no Play on Awake)
     }
@@ -99,15 +116,18 @@ public class TimelineTrigger : MonoBehaviour
     void OnTriggerEnter(Collider other)
     {
         if (!enabled || !IsPlayer(other)) return;
+        bool firstIn = m_PlayerInside++ == 0;   // objects switch once per visit, not once per player collider
         if (zoneType == ZoneType.Stop)
         {
             foreach (var t in Timelines) TimelineRunner.For(t).Stop((TimelineRunner.EndAction)whenStopped);
             RunAnimators();
+            if (firstIn) RunObjects(false);
             whenPlayerEntersZone.Invoke();
             return;
         }
         if (m_Played && !playAgain) return;
         RunAnimators();
+        if (firstIn) RunObjects(false);
         whenPlayerEntersZone.Invoke();
         bool any = false;
         foreach (var t in Timelines)
@@ -117,7 +137,34 @@ public class TimelineTrigger : MonoBehaviour
             r.Play(loops, (TimelineRunner.EndAction)atTheEnd);
             any = true;
         }
-        if (any || Animators.Any() || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
+        if (any || Animators.Any() || Objects.Any() || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
+    }
+
+    void OnTriggerExit(Collider other)
+    {
+        if (!enabled || !IsPlayer(other) || m_PlayerInside == 0) return;
+        if (--m_PlayerInside == 0 && switchBackWhenLeaving) RunObjects(true);
+    }
+
+    /// <summary>Turns the objects (or their parts) off / on / over. back = undo it (the player walked out).</summary>
+    void RunObjects(bool back)
+    {
+        foreach (var o in Objects)
+        {
+            bool on = o.part != null ? IsOn(o.part) : o.target.activeSelf;
+            bool want = o.action == ObjectDo.Toggle ? !on : (o.action == ObjectDo.TurnOn) != back;
+            if (o.part == null) o.target.SetActive(want);
+            else SetOn(o.part, want);
+        }
+    }
+
+    static bool IsOn(Component c) => c is Behaviour b ? b.enabled : c is Renderer r ? r.enabled : c is Collider col ? col.enabled : true;
+
+    static void SetOn(Component c, bool on)
+    {
+        if (c is Behaviour b) b.enabled = on;
+        else if (c is Renderer r) r.enabled = on;
+        else if (c is Collider col) col.enabled = on;
     }
 
     void RunAnimators()
@@ -165,7 +212,8 @@ public class TimelineTrigger : MonoBehaviour
         var names = (timelines ?? new List<PlayableDirector>()).Where(t => t != null).Select(t => t.name).ToList();
         if (timeline != null) names.Insert(0, timeline.name);
         names.AddRange((animators ?? new List<AnimatorAction>()).Where(a => a != null && a.animator != null).Select(a => a.animator.name));
-        UnityEditor.Handles.Label(top, (stop ? "■ Stop: " : "▶ ") + (names.Count > 0 ? string.Join(", ", names) : "no Timeline"));
+        names.AddRange((objects ?? new List<ObjectAction>()).Where(o => o != null && o.target != null).Select(o => (o.action == ObjectDo.TurnOff ? "off: " : o.action == ObjectDo.TurnOn ? "on: " : "toggle: ") + o.target.name));
+        UnityEditor.Handles.Label(top, (stop ? "■ Stop: " : "▶ ") + (names.Count > 0 ? string.Join(", ", names) : "nothing yet"));
 #endif
     }
 

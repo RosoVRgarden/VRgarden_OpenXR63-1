@@ -15,10 +15,13 @@ public class TimelineTriggerWindow : EditorWindow
     static readonly string[] k_EndNames = { "Hide characters (lightest)", "Keep last pose", "Back to first pose" };
     static readonly string[] k_StopNames = { "Hide characters (lightest)", "Freeze where they are", "Back to first pose" };
     static readonly string[] k_DoNames = { "Fire trigger", "Play state", "Bool on", "Bool off", "Switch off" };
+    static readonly string[] k_ObjectDoNames = { "Turn off", "Turn on", "Toggle" };
 
     TimelineTrigger.ZoneType m_Type = TimelineTrigger.ZoneType.Start;
     List<PlayableDirector> m_Timelines = new List<PlayableDirector> { null };
     List<TimelineTrigger.AnimatorAction> m_Animators = new List<TimelineTrigger.AnimatorAction>();
+    List<TimelineTrigger.ObjectAction> m_Objects = new List<TimelineTrigger.ObjectAction>();
+    bool m_SwitchBack;
     Collider m_Collider;
     int m_Loops = 1;
     bool m_PlayAgain = true, m_Hidden;
@@ -29,7 +32,8 @@ public class TimelineTriggerWindow : EditorWindow
 
     IEnumerable<PlayableDirector> Chosen => m_Timelines.Where(t => t != null).Distinct();
     IEnumerable<TimelineTrigger.AnimatorAction> ChosenAnimators => m_Animators.Where(a => a.animator != null);
-    bool HasTargets => Chosen.Any() || ChosenAnimators.Any();
+    IEnumerable<TimelineTrigger.ObjectAction> ChosenObjects => m_Objects.Where(o => o.target != null);
+    bool HasTargets => Chosen.Any() || ChosenAnimators.Any() || ChosenObjects.Any();
     bool IsStart => m_Type == TimelineTrigger.ZoneType.Start;
 
     [MenuItem("Tools/Animation/Timeline Trigger Zone", false, 1004)]
@@ -56,6 +60,8 @@ public class TimelineTriggerWindow : EditorWindow
             m_Timelines = t.Timelines.ToList();
             if (m_Timelines.Count == 0) m_Timelines.Add(null);
             m_Animators = t.Animators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
+            m_Objects = t.Objects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
+            m_SwitchBack = t.switchBackWhenLeaving;
             m_Loops = t.loops; m_PlayAgain = t.playAgain; m_Hidden = t.hiddenUntilTriggered; m_End = t.atTheEnd; m_WhenStopped = t.whenStopped;
             return;
         }
@@ -71,7 +77,7 @@ public class TimelineTriggerWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s) and/or event(s).");
+        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s) and/or event(s).");
         m_Page = EditorGUILayout.BeginScrollView(m_Page);   // the whole window scrolls when it is small
 
         // Type
@@ -135,6 +141,40 @@ public class TimelineTriggerWindow : EditorWindow
             m_Animators.Add(new TimelineTrigger.AnimatorAction());
         VRgardenStyles.EndSection();
 
+        // Objects: turn an object, or a script / renderer / collider inside it, off or on
+        VRgardenStyles.BeginSection("Object(s)", "Turn an object off or on when the player walks in (e.g. the Water System when walking indoors), or only one script, renderer or collider inside it.");
+        for (int i = 0; i < m_Objects.Count; i++)
+        {
+            var o = m_Objects[i];
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                var before = o.target;
+                o.target = (GameObject)EditorGUILayout.ObjectField(o.target, typeof(GameObject), true);
+                if (o.target != before) o.part = null;
+                o.action = (TimelineTrigger.ObjectDo)EditorGUILayout.Popup((int)o.action, k_ObjectDoNames, GUILayout.Width(80));
+                SelectButton(o.target);
+                if (GUILayout.Button(new GUIContent("–", "Remove this object from the zone."), GUILayout.Width(22))) { m_Objects.RemoveAt(i); GUIUtility.ExitGUI(); }
+            }
+            if (o.target != null)
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(14);
+                    var parts = Parts(o.target);
+                    var labels = new[] { "Whole object" }.Concat(parts.Select(p => PartName(o.target, p))).ToArray();
+                    int k = o.part == null ? 0 : System.Array.IndexOf(parts, o.part) + 1;
+                    if (k < 0) k = 0;
+                    k = EditorGUILayout.Popup(new GUIContent("What", "Whole object: the object and everything in it. Or one script, renderer or collider found inside it."), k, labels);
+                    o.part = k == 0 ? null : parts[k - 1];
+                }
+        }
+        if (m_Objects.Count > 0) GUILayout.Space(4);
+        var dropped = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Drop an object", "Drag an object from the Hierarchy (e.g. Water System): it is added to the list, and its scripts are offered under What."), null, typeof(GameObject), true);
+        if (dropped != null && !EditorUtility.IsPersistent(dropped))
+            m_Objects.Add(new TimelineTrigger.ObjectAction { target = dropped });
+        if (m_Objects.Count > 0)
+            m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch back when the player leaves", "When the player walks out of the zone, the objects go back as they were (e.g. the water comes back on outside)."), m_SwitchBack);
+        VRgardenStyles.EndSection();
+
         // Event: call functions on any object
         VRgardenStyles.BeginSection("Event(s)", "Call a function on any object when the player walks in: press +, drag the object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script).");
         var zone = m_Collider != null ? m_Collider.GetComponent<TimelineTrigger>() : null;
@@ -195,9 +235,9 @@ public class TimelineTriggerWindow : EditorWindow
         foreach (var t in all)
             using (new EditorGUILayout.HorizontalScope())
             {
-                var names = t.Timelines.Select(d => d.name).Concat(t.Animators.Select(x => x.animator.name)).ToArray();
+                var names = t.Timelines.Select(d => d.name).Concat(t.Animators.Select(x => x.animator.name)).Concat(t.Objects.Select(x => x.target.name)).ToArray();
                 bool start = t.zoneType == TimelineTrigger.ZoneType.Start;
-                string info = (start ? "▶ " : "■ ") + (names.Length > 0 ? string.Join(", ", names) : "no Timeline") + (start ? " · " + (t.loops == 0 ? "loops" : t.loops + "×") : "");
+                string info = (start ? "▶ " : "■ ") + (names.Length > 0 ? string.Join(", ", names) : "nothing yet") + (start ? " · " + (t.loops == 0 ? "loops" : t.loops + "×") : "");
                 GUILayout.Label(new GUIContent(t.name + "  →  " + info, "Select it to edit its settings here."), GUILayout.MinWidth(100));
                 if (GUILayout.Button("Select", GUILayout.Width(60))) { Selection.activeGameObject = t.gameObject; EditorGUIUtility.PingObject(t.gameObject); }
             }
@@ -227,6 +267,16 @@ public class TimelineTriggerWindow : EditorWindow
         return ac.parameters.Where(p => p.type == type).Select(p => p.name).ToArray();
     }
 
+    /// <summary>What can be switched inside an object: its scripts, renderers and colliders (and its children's).</summary>
+    static Component[] Parts(GameObject go) =>
+        go.GetComponentsInChildren<Component>(true).Where(c => c != null && (c is Behaviour || c is Renderer || c is Collider)).ToArray();
+
+    static string PartName(GameObject root, Component c)
+    {
+        string type = ObjectNames.NicifyVariableName(c.GetType().Name) + (c is MonoBehaviour ? " (script)" : "");
+        return c.gameObject == root ? type : c.gameObject.name + " › " + type;
+    }
+
     static IEnumerable<TimelineTrigger> StartZones() =>
         FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(z => z.zoneType == TimelineTrigger.ZoneType.Start);
 
@@ -243,7 +293,7 @@ public class TimelineTriggerWindow : EditorWindow
 
     void CreateBox()
     {
-        Component first = Chosen.Any() ? (Component)Chosen.First() : ChosenAnimators.Any() ? ChosenAnimators.First().animator : null;
+        Component first = Chosen.Any() ? (Component)Chosen.First() : ChosenAnimators.Any() ? ChosenAnimators.First().animator : ChosenObjects.Any() ? ChosenObjects.First().target.transform : null;
         var go = new GameObject((IsStart ? "Start" : "Stop") + (first != null ? " - " + first.name : " zone"));
         var box = go.AddComponent<BoxCollider>();
         box.isTrigger = true;
@@ -275,6 +325,8 @@ public class TimelineTriggerWindow : EditorWindow
         t.zoneType = m_Type;
         t.timelines = list;
         t.animators = ChosenAnimators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
+        t.objects = ChosenObjects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
+        t.switchBackWhenLeaving = m_SwitchBack;
         t.loops = m_Loops;
         t.playAgain = m_PlayAgain;
         t.hiddenUntilTriggered = m_Hidden;
@@ -286,7 +338,8 @@ public class TimelineTriggerWindow : EditorWindow
         EditorUtility.SetDirty(t);
         EditorSceneManager.MarkSceneDirty(go.scene);
 
-        string names = string.Join(", ", list.Select(d => "'" + d.name + "'").Concat(t.animators.Select(a => "'" + a.animator.name + "' (" + k_DoNames[(int)a.action].ToLower() + (a.action == TimelineTrigger.AnimatorDo.SwitchOff ? "" : " " + a.name) + ")")));
+        string names = string.Join(", ", list.Select(d => "'" + d.name + "'").Concat(t.animators.Select(a => "'" + a.animator.name + "' (" + k_DoNames[(int)a.action].ToLower() + (a.action == TimelineTrigger.AnimatorDo.SwitchOff ? "" : " " + a.name) + ")"))
+            .Concat(t.objects.Select(o => "'" + o.target.name + (o.part != null ? " › " + ObjectNames.NicifyVariableName(o.part.GetType().Name) : "") + "' (" + k_ObjectDoNames[(int)o.action].ToLower() + (t.switchBackWhenLeaving ? ", back when leaving" : "") + ")")));
         if (IsStart && list.Count > 0)
         {
             int other = StartZones().Count(x => x != t && x.Timelines.Any(list.Contains));
