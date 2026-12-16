@@ -23,6 +23,7 @@ public class TimelineTriggerWindow : EditorWindow
     List<TimelineTrigger.ObjectAction> m_Objects = new List<TimelineTrigger.ObjectAction>();
     bool m_SwitchBack;
     bool m_ChangeEnv, m_NoSkybox = true;
+    List<TimelineTrigger.PlantAction> m_Plants = new List<TimelineTrigger.PlantAction>();
     Color m_Background = new Color(0.12f, 0.12f, 0.12f);
     TimelineTrigger.BackgroundSource m_BackgroundSource = TimelineTrigger.BackgroundSource.SameAsEnvironment;
     TimelineTrigger.EnvironmentSource m_EnvSource = TimelineTrigger.EnvironmentSource.Gradient;
@@ -38,7 +39,8 @@ public class TimelineTriggerWindow : EditorWindow
     IEnumerable<PlayableDirector> Chosen => m_Timelines.Where(t => t != null).Distinct();
     IEnumerable<TimelineTrigger.AnimatorAction> ChosenAnimators => m_Animators.Where(a => a.animator != null);
     IEnumerable<TimelineTrigger.ObjectAction> ChosenObjects => m_Objects.Where(o => o.target != null);
-    bool HasTargets => Chosen.Any() || ChosenAnimators.Any() || ChosenObjects.Any() || m_ChangeEnv;
+    IEnumerable<TimelineTrigger.PlantAction> ChosenPlants => m_Plants.Where(p => p.plant != null);
+    bool HasTargets => Chosen.Any() || ChosenAnimators.Any() || ChosenObjects.Any() || ChosenPlants.Any() || m_ChangeEnv;
     bool IsStart => m_Type == TimelineTrigger.ZoneType.Start;
 
     [MenuItem("Tools/Animation/Timeline Trigger Zone", false, 1004)]
@@ -67,6 +69,7 @@ public class TimelineTriggerWindow : EditorWindow
             m_Animators = t.Animators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
             m_Objects = t.Objects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
             m_SwitchBack = t.switchBackWhenLeaving;
+            m_Plants = t.Plants.Select(p => new TimelineTrigger.PlantAction { plant = p.plant, stagesPerVisit = p.stagesPerVisit }).ToList();
             m_ChangeEnv = t.changeEnvironment; m_NoSkybox = t.turnOffSkybox; m_Background = t.backgroundColor; m_BackgroundSource = t.background; m_EnvSource = t.environmentSource;
             m_Sky = t.skyColor; m_Equator = t.equatorColor; m_Ground = t.groundColor; m_Flat = t.ambientColor;
             m_Loops = t.loops; m_PlayAgain = t.playAgain; m_Hidden = t.hiddenUntilTriggered; m_End = t.atTheEnd; m_WhenStopped = t.whenStopped;
@@ -84,7 +87,7 @@ public class TimelineTriggerWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s), the environment lighting and/or event(s).");
+        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s), Wild Harvest plant(s), the environment lighting and/or event(s).");
         m_Page = EditorGUILayout.BeginScrollView(m_Page);   // the whole window scrolls when it is small
 
         // Type
@@ -175,9 +178,34 @@ public class TimelineTriggerWindow : EditorWindow
                 }
         }
         if (m_Objects.Count > 0) GUILayout.Space(4);
-        var dropped = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Drop an object", "Drag an object from the Hierarchy (e.g. Water System): it is added to the list, and its scripts are offered under What."), null, typeof(GameObject), true);
-        if (dropped != null && !EditorUtility.IsPersistent(dropped))
-            m_Objects.Add(new TimelineTrigger.ObjectAction { target = dropped });
+        if (GUILayout.Button(new GUIContent("+ Add an object", "Another object for the same zone: drag it from the Hierarchy (e.g. Water System) into the new box; its scripts are then offered under What."), GUILayout.Width(130)))
+            m_Objects.Add(new TimelineTrigger.ObjectAction());
+        VRgardenStyles.EndSection();
+
+        // Plants (Wild Harvest crops): grow a number of stages per visit
+        VRgardenStyles.BeginSection("Wild Harvest", "Wild Harvest plants (e.g. P_Tomato) that grow a number of stages each time the player walks through. After their last stage they start again.");
+        for (int i = 0; i < m_Plants.Count; i++)
+        {
+            var p = m_Plants[i];
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                p.plant = PlantRoot((GameObject)EditorGUILayout.ObjectField(p.plant, typeof(GameObject), true));
+                int max = StageCount(p.plant);
+                GUILayout.Label(new GUIContent("Stages", "How many growth stages it gains per visit" + (max > 0 ? " (the plant has " + max + ")." : ".")), GUILayout.Width(44));
+                p.stagesPerVisit = Mathf.Clamp(EditorGUILayout.IntField(p.stagesPerVisit, GUILayout.Width(32)), 1, 20);
+                SelectButton(p.plant);
+                if (GUILayout.Button(new GUIContent("–", "Remove this plant from the zone."), GUILayout.Width(22))) { m_Plants.RemoveAt(i); GUIUtility.ExitGUI(); }
+            }
+            if (p.plant != null && !CanGrow(p.plant))
+                EditorGUILayout.LabelField("   No \"" + TimelineTrigger.PlantGrowthEvent + "\" event found in its Script Machine: it won't grow.", EditorStyles.wordWrappedMiniLabel);
+            else if (p.plant != null && StageCount(p.plant) > 0 && p.stagesPerVisit > StageCount(p.plant))
+                EditorGUILayout.HelpBox(p.plant.name + " has only " + StageCount(p.plant) + " stages: growing " + p.stagesPerVisit + " per visit goes past the last stage and starts again.", MessageType.Warning);
+        }
+        if (m_Plants.Count > 0) GUILayout.Space(4);
+        if (GUILayout.Button(new GUIContent("+ Add a Wild Harvest", "Another Wild Harvest plant for the same zone: drag it (or any part of it) from the Hierarchy into the new box."), GUILayout.Width(150)))
+            m_Plants.Add(new TimelineTrigger.PlantAction());
+        if (m_Plants.Count > 0)
+            EditorGUILayout.LabelField("   Update zone switches off the plants' own triggers (click, collision, timer): only zones grow them.", EditorStyles.wordWrappedMiniLabel);
         VRgardenStyles.EndSection();
 
         // Environment lighting (Lighting window › Environment)
@@ -222,12 +250,6 @@ public class TimelineTriggerWindow : EditorWindow
         }
         VRgardenStyles.EndSection();
 
-        if (m_Objects.Count > 0 || m_ChangeEnv)
-        {
-            VRgardenStyles.BeginSection("When the player leaves");
-            m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch back when the player leaves", "When the player walks out of the zone, the objects and the environment lighting go back as they were (e.g. the water and the sky come back outside)."), m_SwitchBack);
-            VRgardenStyles.EndSection();
-        }
 
         // Event: call functions on any object
         VRgardenStyles.BeginSection("Event(s)", "Call a function on any object when the player walks in: press +, drag the object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script).");
@@ -274,6 +296,8 @@ public class TimelineTriggerWindow : EditorWindow
             if (unstarted.Length > 0)
                 EditorGUILayout.LabelField("   No Start zone plays " + string.Join(", ", unstarted) + ": it is stopped if it plays on its own.", EditorStyles.wordWrappedMiniLabel);
         }
+        if (m_Objects.Count > 0 || m_ChangeEnv)
+            m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch object/environment back when player comes back", "When the player walks back out of the zone, the objects and the environment lighting go back as they were (e.g. the water and the sky come back outside)."), m_SwitchBack);
         VRgardenStyles.EndSection();
 
         EditorGUILayout.Space(4);
@@ -289,7 +313,7 @@ public class TimelineTriggerWindow : EditorWindow
         foreach (var t in all)
             using (new EditorGUILayout.HorizontalScope())
             {
-                var names = t.Timelines.Select(d => d.name).Concat(t.Animators.Select(x => x.animator.name)).Concat(t.Objects.Select(x => x.target.name)).ToArray();
+                var names = t.Timelines.Select(d => d.name).Concat(t.Animators.Select(x => x.animator.name)).Concat(t.Objects.Select(x => x.target.name)).Concat(t.Plants.Select(x => x.plant.name)).ToArray();
                 bool start = t.zoneType == TimelineTrigger.ZoneType.Start;
                 string info = (start ? "▶ " : "■ ") + (names.Length > 0 ? string.Join(", ", names) : "nothing yet") + (start ? " · " + (t.loops == 0 ? "loops" : t.loops + "×") : "");
                 GUILayout.Label(new GUIContent(t.name + "  →  " + info, "Select it to edit its settings here."), GUILayout.MinWidth(100));
@@ -321,6 +345,37 @@ public class TimelineTriggerWindow : EditorWindow
         return ac.parameters.Where(p => p.type == type).Select(p => p.name).ToArray();
     }
 
+    /// <summary>How many growth stages the plant has (its Growth Stages list), or 0 if unknown.</summary>
+    static int StageCount(GameObject plant)
+    {
+        var comp = plant != null ? plant.GetComponent<Unity.VisualScripting.Variables>() : null;
+        if (comp == null) return 0;
+        var vars = comp.declarations;
+        return vars.IsDefined("Growth Stages") && vars.Get("Growth Stages") is System.Collections.IList list ? list.Count : 0;
+    }
+
+    /// <summary>The object holding the plant's Script Machine (a child dropped in finds its plant).</summary>
+    static GameObject PlantRoot(GameObject go)
+    {
+        if (go == null) return null;
+        for (var t = go.transform; t != null; t = t.parent)
+            if (CanGrow(t.gameObject)) return t.gameObject;
+        return go;
+    }
+
+    /// <summary>Has a Script Machine whose graph listens for the "Plant Growth" custom event.</summary>
+    static bool CanGrow(GameObject go)
+    {
+        foreach (var sm in go.GetComponents<Unity.VisualScripting.ScriptMachine>())
+        {
+            var graph = sm.nest != null ? sm.nest.graph : null;
+            if (graph == null) continue;
+            foreach (var u in graph.units)
+                if (u is Unity.VisualScripting.CustomEvent ce && ce.defaultValues.TryGetValue("name", out var n) && (n as string) == TimelineTrigger.PlantGrowthEvent) return true;
+        }
+        return false;
+    }
+
     /// <summary>What can be switched inside an object: its scripts, renderers and colliders (and its children's).</summary>
     static Component[] Parts(GameObject go) =>
         go.GetComponentsInChildren<Component>(true).Where(c => c != null && (c is Behaviour || c is Renderer || c is Collider)).ToArray();
@@ -347,7 +402,7 @@ public class TimelineTriggerWindow : EditorWindow
 
     void CreateBox()
     {
-        Component first = Chosen.Any() ? (Component)Chosen.First() : ChosenAnimators.Any() ? ChosenAnimators.First().animator : ChosenObjects.Any() ? ChosenObjects.First().target.transform : null;
+        Component first = Chosen.Any() ? (Component)Chosen.First() : ChosenAnimators.Any() ? ChosenAnimators.First().animator : ChosenObjects.Any() ? ChosenObjects.First().target.transform : ChosenPlants.Any() ? ChosenPlants.First().plant.transform : null;
         var go = new GameObject((IsStart ? "Start" : "Stop") + (first != null ? " - " + first.name : " zone"));
         var box = go.AddComponent<BoxCollider>();
         box.isTrigger = true;
@@ -381,6 +436,17 @@ public class TimelineTriggerWindow : EditorWindow
         t.animators = ChosenAnimators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
         t.objects = ChosenObjects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
         t.switchBackWhenLeaving = m_SwitchBack;
+        t.plants = ChosenPlants.Select(p => new TimelineTrigger.PlantAction { plant = p.plant, stagesPerVisit = p.stagesPerVisit }).ToList();
+        // The plants grow only from zones from now on: their own click, collision and timer triggers are switched off.
+        foreach (var p in t.Plants)
+        {
+            var vars = p.plant.GetComponent<Unity.VisualScripting.Variables>();
+            if (vars == null) continue;
+            Undo.RecordObject(vars, "Plant triggers off");
+            TimelineTrigger.SetOwnTriggers(p.plant, false);
+            EditorUtility.SetDirty(vars);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(vars);
+        }
         t.changeEnvironment = m_ChangeEnv; t.turnOffSkybox = m_NoSkybox; t.backgroundColor = m_Background; t.background = m_BackgroundSource; t.environmentSource = m_EnvSource;
         t.skyColor = m_Sky; t.equatorColor = m_Equator; t.groundColor = m_Ground; t.ambientColor = m_Flat;
         t.loops = m_Loops;
@@ -395,6 +461,7 @@ public class TimelineTriggerWindow : EditorWindow
         EditorSceneManager.MarkSceneDirty(go.scene);
 
         string names = string.Join(", ", list.Select(d => "'" + d.name + "'").Concat(t.animators.Select(a => "'" + a.animator.name + "' (" + k_DoNames[(int)a.action].ToLower() + (a.action == TimelineTrigger.AnimatorDo.SwitchOff ? "" : " " + a.name) + ")"))
+            .Concat(t.plants.Select(p => "'" + p.plant.name + "' (grows " + p.stagesPerVisit + " stage" + (p.stagesPerVisit == 1 ? "" : "s") + " per visit)"))
             .Concat(m_ChangeEnv ? new[] { "the environment lighting (" + (m_NoSkybox ? "skybox off, " : "") + (m_EnvSource == TimelineTrigger.EnvironmentSource.Gradient ? "gradient" : "colour") + ")" } : new string[0])
             .Concat(t.objects.Select(o => "'" + o.target.name + (o.part != null ? " › " + ObjectNames.NicifyVariableName(o.part.GetType().Name) : "") + "' (" + k_ObjectDoNames[(int)o.action].ToLower() + (t.switchBackWhenLeaving ? ", back when leaving" : "") + ")")));
         if (IsStart && list.Count > 0)

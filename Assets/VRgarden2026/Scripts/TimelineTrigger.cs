@@ -24,6 +24,18 @@ public class TimelineTrigger : MonoBehaviour
     public enum EnvironmentSource { Gradient, Color }
     public enum BackgroundSource { SameAsEnvironment, Custom }
 
+    /// <summary>A growing plant (Wild Harvest crops: a Script Machine with the "Plant Growth" event) and how many stages it grows per visit.</summary>
+    [System.Serializable]
+    public class PlantAction
+    {
+        public GameObject plant;
+        [Tooltip("How many growth stages the plant gains each time the player walks through.")]
+        [Min(1)] public int stagesPerVisit = 1;
+    }
+    public const string PlantGrowthEvent = "Plant Growth";
+    /// <summary>The plant's own ways to grow (Wild Harvest variables): turned off once a zone grows it.</summary>
+    public static readonly string[] PlantOwnTriggers = { "Mouse Down Trigger", "Collision Trigger", "Timer Trigger" };
+
     /// <summary>What the zone does to one object (or one script, renderer or collider inside it) when the player walks in.</summary>
     [System.Serializable]
     public class ObjectAction
@@ -55,6 +67,9 @@ public class TimelineTrigger : MonoBehaviour
     public List<ObjectAction> objects = new List<ObjectAction>();
     [Tooltip("Switch the objects and the environment lighting back as they were when the player walks out of the zone.")]
     public bool switchBackWhenLeaving;
+
+    [Tooltip("Plants that grow each time the player walks through (Wild Harvest crops, e.g. P_Tomato).")]
+    public List<PlantAction> plants = new List<PlantAction>();
 
     [Header("Environment lighting")]
     [Tooltip("Change the scene's environment lighting (Lighting window › Environment) when the player walks in, e.g. indoors.")]
@@ -101,6 +116,7 @@ public class TimelineTrigger : MonoBehaviour
     public IEnumerable<PlayableDirector> Timelines => (timelines ?? new List<PlayableDirector>()).Where(t => t != null);
     public IEnumerable<AnimatorAction> Animators => (animators ?? new List<AnimatorAction>()).Where(a => a != null && a.animator != null);
     public IEnumerable<ObjectAction> Objects => (objects ?? new List<ObjectAction>()).Where(o => o != null && o.target != null);
+    public IEnumerable<PlantAction> Plants => (plants ?? new List<PlantAction>()).Where(p => p != null && p.plant != null);
     int m_PlayerInside;   // player colliders inside the zone (the XR Origin can have several)
 
     // The environment as it was before this zone changed it (to switch back).
@@ -133,9 +149,11 @@ public class TimelineTrigger : MonoBehaviour
         rb.useGravity = false;
         var r = GetComponent<Renderer>();
         if (r != null) r.enabled = false;                              // the zone is invisible
-        if (!Timelines.Any() && !Animators.Any() && !Objects.Any() && !changeEnvironment && whenPlayerEntersZone.GetPersistentEventCount() == 0) { Debug.LogWarning(name + ": nothing to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
+        if (!Timelines.Any() && !Animators.Any() && !Objects.Any() && !Plants.Any() && !changeEnvironment && whenPlayerEntersZone.GetPersistentEventCount() == 0) { Debug.LogWarning(name + ": nothing to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
         if (zoneType == ZoneType.Start)
             foreach (var t in Timelines) TimelineRunner.For(t);       // takes the Timelines over (no Play on Awake)
+        // Only zones grow the plants: their own click, collision and timer triggers stay off.
+        foreach (var p in Plants) SetOwnTriggers(p.plant, false);
     }
 
     void Start()
@@ -152,13 +170,13 @@ public class TimelineTrigger : MonoBehaviour
         {
             foreach (var t in Timelines) TimelineRunner.For(t).Stop((TimelineRunner.EndAction)whenStopped);
             RunAnimators();
-            if (firstIn) { RunObjects(false); ChangeEnvironment(); }
+            if (firstIn) { RunObjects(false); ChangeEnvironment(); GrowPlants(); }
             whenPlayerEntersZone.Invoke();
             return;
         }
         if (m_Played && !playAgain) return;
         RunAnimators();
-        if (firstIn) { RunObjects(false); ChangeEnvironment(); }
+        if (firstIn) { RunObjects(false); ChangeEnvironment(); GrowPlants(); }
         whenPlayerEntersZone.Invoke();
         bool any = false;
         foreach (var t in Timelines)
@@ -168,13 +186,46 @@ public class TimelineTrigger : MonoBehaviour
             r.Play(loops, (TimelineRunner.EndAction)atTheEnd);
             any = true;
         }
-        if (any || Animators.Any() || Objects.Any() || changeEnvironment || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
+        if (any || Animators.Any() || Objects.Any() || Plants.Any() || changeEnvironment || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
     }
 
     void OnTriggerExit(Collider other)
     {
         if (!enabled || !IsPlayer(other) || m_PlayerInside == 0) return;
         if (--m_PlayerInside == 0 && switchBackWhenLeaving) { RunObjects(true); RestoreEnvironment(); }
+    }
+
+    /// <summary>Each plant grows by its number of stages (after the last stage, Wild Harvest crops start again).</summary>
+    void GrowPlants()
+    {
+        foreach (var p in Plants)
+        {
+            var target = GrowthEventTarget(p.plant);
+            var vars = Unity.VisualScripting.Variables.Object(p.plant);
+            bool gate = vars.IsDefined("Collision Trigger");
+            if (gate) vars.Set("Collision Trigger", true);   // the graph only listens while it is on: open it just for this
+            for (int i = 0; i < Mathf.Max(1, p.stagesPerVisit); i++)
+                Unity.VisualScripting.CustomEvent.Trigger(target, PlantGrowthEvent);
+            if (gate) vars.Set("Collision Trigger", false);
+        }
+    }
+
+    /// <summary>Turns the plant's own growth triggers (click, collision, timer) on or off.</summary>
+    public static void SetOwnTriggers(GameObject plant, bool on)
+    {
+        var vars = Unity.VisualScripting.Variables.Object(plant);
+        foreach (var name in PlantOwnTriggers)
+            if (vars.IsDefined(name)) vars.Set(name, on);
+    }
+
+    /// <summary>Wild Harvest crops listen for "Plant Growth" on the parent of their growth stages (e.g. "Salad Crop"), not on the plant itself.</summary>
+    static GameObject GrowthEventTarget(GameObject plant)
+    {
+        var vars = Unity.VisualScripting.Variables.Object(plant);
+        if (vars.IsDefined("Growth Stages") && vars.Get("Growth Stages") is System.Collections.IList stages)
+            foreach (var s in stages)
+                if (s is GameObject stage && stage.transform.parent != null) return stage.transform.parent.gameObject;
+        return plant;
     }
 
     /// <summary>Lighting window › Environment: skybox off (camera background colour), gradient or colour lighting.</summary>
@@ -290,6 +341,7 @@ public class TimelineTrigger : MonoBehaviour
         names.AddRange((animators ?? new List<AnimatorAction>()).Where(a => a != null && a.animator != null).Select(a => a.animator.name));
         names.AddRange((objects ?? new List<ObjectAction>()).Where(o => o != null && o.target != null).Select(o => (o.action == ObjectDo.TurnOff ? "off: " : o.action == ObjectDo.TurnOn ? "on: " : "toggle: ") + o.target.name));
         if (changeEnvironment) names.Add("environment " + (environmentSource == EnvironmentSource.Gradient ? "gradient" : "colour"));
+        names.AddRange((plants ?? new List<PlantAction>()).Where(p => p != null && p.plant != null).Select(p => "grow +" + Mathf.Max(1, p.stagesPerVisit) + ": " + p.plant.name));
         UnityEditor.Handles.Label(top, (stop ? "■ Stop: " : "▶ ") + (names.Count > 0 ? string.Join(", ", names) : "nothing yet"));
 #endif
     }
