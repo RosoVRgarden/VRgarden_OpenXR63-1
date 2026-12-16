@@ -22,6 +22,11 @@ public class TimelineTriggerWindow : EditorWindow
     List<TimelineTrigger.AnimatorAction> m_Animators = new List<TimelineTrigger.AnimatorAction>();
     List<TimelineTrigger.ObjectAction> m_Objects = new List<TimelineTrigger.ObjectAction>();
     bool m_SwitchBack;
+    bool m_ChangeEnv, m_NoSkybox = true;
+    Color m_Background = new Color(0.12f, 0.12f, 0.12f);
+    TimelineTrigger.BackgroundSource m_BackgroundSource = TimelineTrigger.BackgroundSource.SameAsEnvironment;
+    TimelineTrigger.EnvironmentSource m_EnvSource = TimelineTrigger.EnvironmentSource.Gradient;
+    Color m_Sky = new Color(0.45f, 0.45f, 0.5f), m_Equator = new Color(0.3f, 0.3f, 0.3f), m_Ground = new Color(0.15f, 0.14f, 0.12f), m_Flat = new Color(0.3f, 0.3f, 0.3f);
     Collider m_Collider;
     int m_Loops = 1;
     bool m_PlayAgain = true, m_Hidden;
@@ -33,7 +38,7 @@ public class TimelineTriggerWindow : EditorWindow
     IEnumerable<PlayableDirector> Chosen => m_Timelines.Where(t => t != null).Distinct();
     IEnumerable<TimelineTrigger.AnimatorAction> ChosenAnimators => m_Animators.Where(a => a.animator != null);
     IEnumerable<TimelineTrigger.ObjectAction> ChosenObjects => m_Objects.Where(o => o.target != null);
-    bool HasTargets => Chosen.Any() || ChosenAnimators.Any() || ChosenObjects.Any();
+    bool HasTargets => Chosen.Any() || ChosenAnimators.Any() || ChosenObjects.Any() || m_ChangeEnv;
     bool IsStart => m_Type == TimelineTrigger.ZoneType.Start;
 
     [MenuItem("Tools/Animation/Timeline Trigger Zone", false, 1004)]
@@ -62,6 +67,8 @@ public class TimelineTriggerWindow : EditorWindow
             m_Animators = t.Animators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
             m_Objects = t.Objects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
             m_SwitchBack = t.switchBackWhenLeaving;
+            m_ChangeEnv = t.changeEnvironment; m_NoSkybox = t.turnOffSkybox; m_Background = t.backgroundColor; m_BackgroundSource = t.background; m_EnvSource = t.environmentSource;
+            m_Sky = t.skyColor; m_Equator = t.equatorColor; m_Ground = t.groundColor; m_Flat = t.ambientColor;
             m_Loops = t.loops; m_PlayAgain = t.playAgain; m_Hidden = t.hiddenUntilTriggered; m_End = t.atTheEnd; m_WhenStopped = t.whenStopped;
             return;
         }
@@ -77,7 +84,7 @@ public class TimelineTriggerWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s) and/or event(s).");
+        VRgardenStyles.Banner("Timeline Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s), the environment lighting and/or event(s).");
         m_Page = EditorGUILayout.BeginScrollView(m_Page);   // the whole window scrolls when it is small
 
         // Type
@@ -171,9 +178,56 @@ public class TimelineTriggerWindow : EditorWindow
         var dropped = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Drop an object", "Drag an object from the Hierarchy (e.g. Water System): it is added to the list, and its scripts are offered under What."), null, typeof(GameObject), true);
         if (dropped != null && !EditorUtility.IsPersistent(dropped))
             m_Objects.Add(new TimelineTrigger.ObjectAction { target = dropped });
-        if (m_Objects.Count > 0)
-            m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch back when the player leaves", "When the player walks out of the zone, the objects go back as they were (e.g. the water comes back on outside)."), m_SwitchBack);
         VRgardenStyles.EndSection();
+
+        // Environment lighting (Lighting window › Environment)
+        VRgardenStyles.BeginSection("Environment lighting", "Change the scene's sky and ambient light when the player walks in, e.g. indoors: turn off the skybox and light the scene with a gradient or a colour.");
+        m_ChangeEnv = EditorGUILayout.ToggleLeft(new GUIContent("Change the environment lighting", "Lighting window › Environment, changed while the game runs."), m_ChangeEnv);
+        if (m_ChangeEnv)
+        {
+            GUILayout.Space(4);
+            m_NoSkybox = EditorGUILayout.ToggleLeft(new GUIContent("Turn off the skybox", "Removes the Skybox material. The camera shows the background colour instead."), m_NoSkybox);
+            GUILayout.Space(4);
+            m_EnvSource = (TimelineTrigger.EnvironmentSource)GUILayout.Toolbar((int)m_EnvSource, new[] {
+                new GUIContent("Gradient", "Sky, equator and ground colours (light from above, the sides and below)."),
+                new GUIContent("Color", "One colour from every direction.") });
+            if (m_EnvSource == TimelineTrigger.EnvironmentSource.Gradient)
+            {
+                m_Sky = EditorGUILayout.ColorField(new GUIContent("Sky Color"), m_Sky, true, false, true);
+                m_Equator = EditorGUILayout.ColorField(new GUIContent("Equator Color"), m_Equator, true, false, true);
+                m_Ground = EditorGUILayout.ColorField(new GUIContent("Ground Color"), m_Ground, true, false, true);
+            }
+            else m_Flat = EditorGUILayout.ColorField(new GUIContent("Ambient Color"), m_Flat, true, false, true);
+            if (m_NoSkybox)
+            {
+                GUILayout.Space(4);
+                bool gradient = m_EnvSource == TimelineTrigger.EnvironmentSource.Gradient;
+                m_BackgroundSource = (TimelineTrigger.BackgroundSource)EditorGUILayout.Popup(new GUIContent("Background", "What the player sees where the sky was (Camera › Environment › Background)."),
+                    (int)m_BackgroundSource, new[] { gradient ? "Same as Equator Color" : "Same as Ambient Color", "Custom" });
+                if (m_BackgroundSource == TimelineTrigger.BackgroundSource.Custom)
+                    m_Background = EditorGUILayout.ColorField(new GUIContent("   Background Color"), m_Background);
+                else if (gradient)
+                    EditorGUILayout.LabelField("   A background is one colour: it takes the horizon (Equator) colour.", EditorStyles.wordWrappedMiniLabel);
+            }
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("Use current", "Start from the scene's current environment colours (Lighting window › Environment)."), GUILayout.Width(100)))
+                {
+                    m_Sky = RenderSettings.ambientSkyColor; m_Equator = RenderSettings.ambientEquatorColor; m_Ground = RenderSettings.ambientGroundColor; m_Flat = RenderSettings.ambientLight;
+                    var cam = Camera.main;
+                    if (cam != null) m_Background = cam.backgroundColor;
+                }
+            }
+        }
+        VRgardenStyles.EndSection();
+
+        if (m_Objects.Count > 0 || m_ChangeEnv)
+        {
+            VRgardenStyles.BeginSection("When the player leaves");
+            m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch back when the player leaves", "When the player walks out of the zone, the objects and the environment lighting go back as they were (e.g. the water and the sky come back outside)."), m_SwitchBack);
+            VRgardenStyles.EndSection();
+        }
 
         // Event: call functions on any object
         VRgardenStyles.BeginSection("Event(s)", "Call a function on any object when the player walks in: press +, drag the object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script).");
@@ -327,6 +381,8 @@ public class TimelineTriggerWindow : EditorWindow
         t.animators = ChosenAnimators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
         t.objects = ChosenObjects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
         t.switchBackWhenLeaving = m_SwitchBack;
+        t.changeEnvironment = m_ChangeEnv; t.turnOffSkybox = m_NoSkybox; t.backgroundColor = m_Background; t.background = m_BackgroundSource; t.environmentSource = m_EnvSource;
+        t.skyColor = m_Sky; t.equatorColor = m_Equator; t.groundColor = m_Ground; t.ambientColor = m_Flat;
         t.loops = m_Loops;
         t.playAgain = m_PlayAgain;
         t.hiddenUntilTriggered = m_Hidden;
@@ -339,6 +395,7 @@ public class TimelineTriggerWindow : EditorWindow
         EditorSceneManager.MarkSceneDirty(go.scene);
 
         string names = string.Join(", ", list.Select(d => "'" + d.name + "'").Concat(t.animators.Select(a => "'" + a.animator.name + "' (" + k_DoNames[(int)a.action].ToLower() + (a.action == TimelineTrigger.AnimatorDo.SwitchOff ? "" : " " + a.name) + ")"))
+            .Concat(m_ChangeEnv ? new[] { "the environment lighting (" + (m_NoSkybox ? "skybox off, " : "") + (m_EnvSource == TimelineTrigger.EnvironmentSource.Gradient ? "gradient" : "colour") + ")" } : new string[0])
             .Concat(t.objects.Select(o => "'" + o.target.name + (o.part != null ? " › " + ObjectNames.NicifyVariableName(o.part.GetType().Name) : "") + "' (" + k_ObjectDoNames[(int)o.action].ToLower() + (t.switchBackWhenLeaving ? ", back when leaving" : "") + ")")));
         if (IsStart && list.Count > 0)
         {

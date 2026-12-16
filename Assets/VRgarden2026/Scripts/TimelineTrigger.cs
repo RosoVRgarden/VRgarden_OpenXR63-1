@@ -3,6 +3,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Playables;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// A zone the player walks into (tagged "Player"):
@@ -20,6 +21,8 @@ public class TimelineTrigger : MonoBehaviour
     public enum EndAction { HideCharacters, KeepLastPose, BackToFirstPose }   // same order as TimelineRunner.EndAction
     public enum AnimatorDo { FireTrigger, PlayState, BoolOn, BoolOff, SwitchOff }
     public enum ObjectDo { TurnOff, TurnOn, Toggle }
+    public enum EnvironmentSource { Gradient, Color }
+    public enum BackgroundSource { SameAsEnvironment, Custom }
 
     /// <summary>What the zone does to one object (or one script, renderer or collider inside it) when the player walks in.</summary>
     [System.Serializable]
@@ -50,8 +53,28 @@ public class TimelineTrigger : MonoBehaviour
     public List<AnimatorAction> animators = new List<AnimatorAction>();
     [Tooltip("Objects (or scripts inside them) this zone turns off or on, e.g. the Water System when the player walks indoors.")]
     public List<ObjectAction> objects = new List<ObjectAction>();
-    [Tooltip("Switch the objects back as they were when the player walks out of the zone.")]
+    [Tooltip("Switch the objects and the environment lighting back as they were when the player walks out of the zone.")]
     public bool switchBackWhenLeaving;
+
+    [Header("Environment lighting")]
+    [Tooltip("Change the scene's environment lighting (Lighting window › Environment) when the player walks in, e.g. indoors.")]
+    public bool changeEnvironment;
+    [Tooltip("Turn off the Skybox material: the background shows the colour below instead.")]
+    public bool turnOffSkybox = true;
+    [Tooltip("The camera background when the skybox is off.\nSame as environment: the Ambient Color, or the gradient's Equator Color (the horizon).\nCustom: the colour below.")]
+    public BackgroundSource background = BackgroundSource.SameAsEnvironment;
+    [Tooltip("The camera background when it is Custom.")]
+    public Color backgroundColor = new Color(0.12f, 0.12f, 0.12f);
+
+    /// <summary>The camera background colour used when the skybox is off.</summary>
+    public Color BackgroundColor => background == BackgroundSource.Custom ? backgroundColor
+        : environmentSource == EnvironmentSource.Color ? ambientColor : equatorColor;
+    [Tooltip("Gradient: sky, equator and ground colours. Color: one colour from every direction.")]
+    public EnvironmentSource environmentSource = EnvironmentSource.Gradient;
+    [ColorUsage(false, true)] public Color skyColor = new Color(0.45f, 0.45f, 0.5f);
+    [ColorUsage(false, true)] public Color equatorColor = new Color(0.3f, 0.3f, 0.3f);
+    [ColorUsage(false, true)] public Color groundColor = new Color(0.15f, 0.14f, 0.12f);
+    [ColorUsage(false, true)] public Color ambientColor = new Color(0.3f, 0.3f, 0.3f);
     [Tooltip("Functions called when the player walks in: drag an object, then choose one of its functions (e.g. a light's SetActive, an AudioSource's Play, your own script).")]
     public UnityEvent whenPlayerEntersZone = new UnityEvent();
     [SerializeField, HideInInspector] PlayableDirector timeline;   // older single-Timeline zones: moved into the list
@@ -80,6 +103,14 @@ public class TimelineTrigger : MonoBehaviour
     public IEnumerable<ObjectAction> Objects => (objects ?? new List<ObjectAction>()).Where(o => o != null && o.target != null);
     int m_PlayerInside;   // player colliders inside the zone (the XR Origin can have several)
 
+    // The environment as it was before this zone changed it (to switch back).
+    class SavedEnvironment
+    {
+        public Material skybox; public AmbientMode mode; public Color sky, equator, ground, flat;
+        public Camera camera; public CameraClearFlags clear; public Color background;
+    }
+    SavedEnvironment m_SavedEnvironment;
+
     void Reset() => GetComponent<Collider>().isTrigger = true;
 
     void OnValidate() => MoveOldTimeline();
@@ -102,7 +133,7 @@ public class TimelineTrigger : MonoBehaviour
         rb.useGravity = false;
         var r = GetComponent<Renderer>();
         if (r != null) r.enabled = false;                              // the zone is invisible
-        if (!Timelines.Any() && !Animators.Any() && !Objects.Any() && whenPlayerEntersZone.GetPersistentEventCount() == 0) { Debug.LogWarning(name + ": nothing to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
+        if (!Timelines.Any() && !Animators.Any() && !Objects.Any() && !changeEnvironment && whenPlayerEntersZone.GetPersistentEventCount() == 0) { Debug.LogWarning(name + ": nothing to " + (zoneType == ZoneType.Start ? "start." : "stop."), this); enabled = false; return; }
         if (zoneType == ZoneType.Start)
             foreach (var t in Timelines) TimelineRunner.For(t);       // takes the Timelines over (no Play on Awake)
     }
@@ -121,13 +152,13 @@ public class TimelineTrigger : MonoBehaviour
         {
             foreach (var t in Timelines) TimelineRunner.For(t).Stop((TimelineRunner.EndAction)whenStopped);
             RunAnimators();
-            if (firstIn) RunObjects(false);
+            if (firstIn) { RunObjects(false); ChangeEnvironment(); }
             whenPlayerEntersZone.Invoke();
             return;
         }
         if (m_Played && !playAgain) return;
         RunAnimators();
-        if (firstIn) RunObjects(false);
+        if (firstIn) { RunObjects(false); ChangeEnvironment(); }
         whenPlayerEntersZone.Invoke();
         bool any = false;
         foreach (var t in Timelines)
@@ -137,13 +168,58 @@ public class TimelineTrigger : MonoBehaviour
             r.Play(loops, (TimelineRunner.EndAction)atTheEnd);
             any = true;
         }
-        if (any || Animators.Any() || Objects.Any() || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
+        if (any || Animators.Any() || Objects.Any() || changeEnvironment || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
     }
 
     void OnTriggerExit(Collider other)
     {
         if (!enabled || !IsPlayer(other) || m_PlayerInside == 0) return;
-        if (--m_PlayerInside == 0 && switchBackWhenLeaving) RunObjects(true);
+        if (--m_PlayerInside == 0 && switchBackWhenLeaving) { RunObjects(true); RestoreEnvironment(); }
+    }
+
+    /// <summary>Lighting window › Environment: skybox off (camera background colour), gradient or colour lighting.</summary>
+    void ChangeEnvironment()
+    {
+        if (!changeEnvironment) return;
+        var cam = Camera.main;
+        if (m_SavedEnvironment == null)
+            m_SavedEnvironment = new SavedEnvironment
+            {
+                skybox = RenderSettings.skybox, mode = RenderSettings.ambientMode,
+                sky = RenderSettings.ambientSkyColor, equator = RenderSettings.ambientEquatorColor, ground = RenderSettings.ambientGroundColor, flat = RenderSettings.ambientLight,
+                camera = cam, clear = cam != null ? cam.clearFlags : CameraClearFlags.Skybox, background = cam != null ? cam.backgroundColor : Color.black,
+            };
+        if (turnOffSkybox)
+        {
+            RenderSettings.skybox = null;
+            if (cam != null) { cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = BackgroundColor; }
+        }
+        if (environmentSource == EnvironmentSource.Gradient)
+        {
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = skyColor;
+            RenderSettings.ambientEquatorColor = equatorColor;
+            RenderSettings.ambientGroundColor = groundColor;
+        }
+        else
+        {
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = ambientColor;
+        }
+        DynamicGI.UpdateEnvironment();
+    }
+
+    void RestoreEnvironment()
+    {
+        var s = m_SavedEnvironment;
+        if (s == null) return;
+        RenderSettings.skybox = s.skybox;
+        RenderSettings.ambientMode = s.mode;
+        RenderSettings.ambientSkyColor = s.sky; RenderSettings.ambientEquatorColor = s.equator; RenderSettings.ambientGroundColor = s.ground;
+        RenderSettings.ambientLight = s.flat;
+        if (s.camera != null) { s.camera.clearFlags = s.clear; s.camera.backgroundColor = s.background; }
+        DynamicGI.UpdateEnvironment();
+        m_SavedEnvironment = null;
     }
 
     /// <summary>Turns the objects (or their parts) off / on / over. back = undo it (the player walked out).</summary>
@@ -213,6 +289,7 @@ public class TimelineTrigger : MonoBehaviour
         if (timeline != null) names.Insert(0, timeline.name);
         names.AddRange((animators ?? new List<AnimatorAction>()).Where(a => a != null && a.animator != null).Select(a => a.animator.name));
         names.AddRange((objects ?? new List<ObjectAction>()).Where(o => o != null && o.target != null).Select(o => (o.action == ObjectDo.TurnOff ? "off: " : o.action == ObjectDo.TurnOn ? "on: " : "toggle: ") + o.target.name));
+        if (changeEnvironment) names.Add("environment " + (environmentSource == EnvironmentSource.Gradient ? "gradient" : "colour"));
         UnityEditor.Handles.Label(top, (stop ? "■ Stop: " : "▶ ") + (names.Count > 0 ? string.Join(", ", names) : "nothing yet"));
 #endif
     }
