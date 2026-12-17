@@ -323,6 +323,8 @@ public class AnimationBrowserWindow : EditorWindow
         foreach (var kv in byFolder.OrderBy(x => x.Key, System.StringComparer.OrdinalIgnoreCase))
         {
             string rel = kv.Key.Length > common.Length ? kv.Key.Substring(common.Length + 1) : "";
+            // Inner "VRgarden Animations…" folders are only containers: leave them out of the name.
+            rel = string.Join("/", rel.Split('/').Where(x => x.Length > 0 && !x.StartsWith("VRgarden Animations")));
             m_Entries.Add(new ControllerEntry { isFolder = true, path = kv.Key, open = open.Contains(kv.Key),
                 name = rel.Length > 0 ? rel.Replace("/", " / ") : System.IO.Path.GetFileName(common),
                 clips = kv.Value.OrderBy(x => Display(x.name), System.StringComparer.OrdinalIgnoreCase).Select(Info).ToArray() });
