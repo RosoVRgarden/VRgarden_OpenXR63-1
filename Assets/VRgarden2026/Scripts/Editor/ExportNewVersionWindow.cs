@@ -118,7 +118,7 @@ public class ExportNewVersionWindow : EditorWindow
         m_Entries = m_Entries.OrderBy(e => Path.GetDirectoryName(e.path)).ThenBy(e => e.path).ToList();
     }
 
-    static readonly string[] k_Libraries = { "VRgarden Animations", "VRgarden Sounds" };
+    static readonly string[] k_Libraries = { "VRgarden Animations", "VRgarden Sounds", "AnimationShowroom" };   // libraries and the showroom stay out of student updates
 
     static bool Excluded(string path)
     {

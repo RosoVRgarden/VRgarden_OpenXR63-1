@@ -351,7 +351,9 @@ public class FixUnrealAnimationWindow : EditorWindow
                 if (fa != null && h != null) arm = Mathf.Max(arm, Vector3.Angle(h.position - fa.position, outward));
             }
             var parts = new List<string>();
-            if (knee >= 8f) parts.Add("knees bent " + Mathf.RoundToInt(knee) + "°");
+            // Motion-capture rest poses often have knees bent 15–25°: that is fine. A set-up taken from an animation's
+            // first frame (e.g. a Mixamo walk without a T-pose) bends them much more (Remy@Walking: 40°).
+            if (knee >= 30f) parts.Add("knees bent " + Mathf.RoundToInt(knee) + "°");
             if (arm >= 15f) parts.Add("arms " + Mathf.RoundToInt(arm) + "° from a T-pose");
             if (parts.Count == 0) return null;
             if (!apply) return string.Join(", ", parts);
