@@ -188,7 +188,7 @@ public class TimelineOffsetEditor : EditorWindow
 
         VRgardenStyles.BeginSection("Clips", "Which clips move, and what the Scene view shows.");
         m_ApplyToAllClips = EditorGUILayout.ToggleLeft(new GUIContent($"Apply offset to all clips of {m_Character.name} ({clips.Count})",
-            "Ticked: Shift+click (or Apply typed position) moves every clip of the character, and new clips dropped on its track (e.g. from the Animation Browser) get the same position" + (m_SetFacing ? " and facing" : "") + " straight away.\nUnticked: choose one clip below; only that one moves."), m_ApplyToAllClips);
+            "Ticked: Shift+click (or typing a position) moves every clip of the character, and new clips dropped on its track (e.g. from the Animation Browser) get the same position" + (m_SetFacing ? " and facing" : "") + " straight away.\nUnticked: choose one clip below; only that one moves."), m_ApplyToAllClips);
 
         if (!m_ApplyToAllClips)
         {
@@ -222,10 +222,10 @@ public class TimelineOffsetEditor : EditorWindow
         VRgardenStyles.BeginSection("Clip Position");
         EditorGUILayout.HelpBox("Hold SHIFT and click in the Scene view to place the clip start.\nA circle shows where it will land (the character itself is ignored).\nAlternatively, you can set the position manually below.", MessageType.Info);
         GUILayout.Space(8);
+        // Typing a value moves the clips straight away (no button).
+        EditorGUI.BeginChangeCheck();
         m_TargetWorld = EditorGUILayout.Vector3Field("Position", Tidy(m_TargetWorld));
-        GUILayout.Space(8);
-        if (GUILayout.Button("Apply typed position"))
-            ApplyOffset(m_TargetWorld);
+        if (EditorGUI.EndChangeCheck()) ApplyOffset(m_TargetWorld);
         VRgardenStyles.EndSection();
 
         EditorGUILayout.EndScrollView();
