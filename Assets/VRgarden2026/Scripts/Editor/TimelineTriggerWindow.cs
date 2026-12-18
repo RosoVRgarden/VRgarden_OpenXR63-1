@@ -21,7 +21,7 @@ public class TimelineTriggerWindow : EditorWindow
     List<PlayableDirector> m_Timelines = new List<PlayableDirector> { null };
     List<TimelineTrigger.AnimatorAction> m_Animators = new List<TimelineTrigger.AnimatorAction>();
     List<TimelineTrigger.ObjectAction> m_Objects = new List<TimelineTrigger.ObjectAction>();
-    bool m_SwitchBack;
+    bool m_SwitchBack, m_Debug;
     bool m_ChangeEnv, m_NoSkybox = true;
     List<TimelineTrigger.PlantAction> m_Plants = new List<TimelineTrigger.PlantAction>();
     Color m_Background = new Color(0.12f, 0.12f, 0.12f);
@@ -67,6 +67,7 @@ public class TimelineTriggerWindow : EditorWindow
             m_Animators = t.Animators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
             m_Objects = t.Objects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
             m_SwitchBack = t.switchBackWhenLeaving;
+            m_Debug = t.debugMessages;
             m_Plants = t.Plants.Select(p => new TimelineTrigger.PlantAction { plant = p.plant, stagesPerVisit = p.stagesPerVisit }).ToList();
             m_ChangeEnv = t.changeEnvironment; m_NoSkybox = t.turnOffSkybox; m_Background = t.backgroundColor;
             m_Sky = t.skyColor; m_Equator = t.equatorColor; m_Ground = t.groundColor; m_Flat = t.ambientColor;
@@ -282,6 +283,13 @@ public class TimelineTriggerWindow : EditorWindow
         }
         if (m_Objects.Count > 0 || m_ChangeEnv)
             m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch object/environment back when player comes back", "When the player walks back out of the zone, the objects and the environment lighting go back as they were (e.g. the water and the sky come back outside)."), m_SwitchBack);
+        EditorGUI.BeginChangeCheck();
+        m_Debug = EditorGUILayout.ToggleLeft(new GUIContent("Debug messages (Console)", "In Play mode, the zone writes in the Console what it sees and does: something entering or leaving, and everything it starts or stops. Click a message to select the zone. Applies at once."), m_Debug);
+        if (EditorGUI.EndChangeCheck() && m_Collider != null)
+        {
+            var debugZone = m_Collider.GetComponent<TimelineTrigger>();
+            if (debugZone != null) { Undo.RecordObject(debugZone, "Debug messages"); debugZone.debugMessages = m_Debug; EditorUtility.SetDirty(debugZone); }
+        }
         VRgardenStyles.EndSection();
 
         EditorGUILayout.Space(4);
@@ -434,6 +442,7 @@ public class TimelineTriggerWindow : EditorWindow
         t.animators = ChosenAnimators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
         t.objects = ChosenObjects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
         t.switchBackWhenLeaving = m_SwitchBack;
+        t.debugMessages = m_Debug;
         t.plants = ChosenPlants.Select(p => new TimelineTrigger.PlantAction { plant = p.plant, stagesPerVisit = p.stagesPerVisit }).ToList();
         // The plants grow only from zones from now on: their own click, collision and timer triggers are switched off.
         foreach (var p in t.Plants)

@@ -95,6 +95,8 @@ public class TimelineTrigger : MonoBehaviour
     [SerializeField, HideInInspector] PlayableDirector timeline;   // older single-Timeline zones: moved into the list
     [Tooltip("Tag of the object that counts as the player (the XR Origin).")]
     public string playerTag = "Player";
+    [Tooltip("Write in the Console what the zone sees and does: something entering or leaving, and everything it starts or stops. For testing; turn it off when it works.")]
+    public bool debugMessages;
 
     [Header("Start zone")]
     [Tooltip("How many times the Timelines play. 0 = loops forever.")]
@@ -164,26 +166,33 @@ public class TimelineTrigger : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
-        if (!enabled || !IsPlayer(other)) return;
-        bool firstIn = m_PlayerInside++ == 0;   // objects switch once per visit, not once per player collider
-        if (zoneType == ZoneType.Stop)
+        if (!enabled) return;
+        if (!IsPlayer(other))
         {
-            foreach (var t in Timelines) TimelineRunner.For(t).Stop((TimelineRunner.EndAction)whenStopped);
-            RunAnimators();
-            if (firstIn) { RunObjects(false); ChangeEnvironment(); GrowPlants(); }
-            whenPlayerEntersZone.Invoke();
+            Say(other.name + " entered");
             return;
         }
-        if (m_Played && !playAgain) return;
+        bool firstIn = m_PlayerInside++ == 0;   // objects switch once per visit, not once per player collider
+        if (firstIn) Say("Player entered");
+        if (zoneType == ZoneType.Stop)
+        {
+            foreach (var t in Timelines) { TimelineRunner.For(t).Stop((TimelineRunner.EndAction)whenStopped); Say(t.name + " stopped"); }
+            RunAnimators();
+            if (firstIn) { RunObjects(false); ChangeEnvironment(); GrowPlants(); }
+            InvokeEvents();
+            return;
+        }
+        if (m_Played && !playAgain) { Say("Already played"); return; }
         RunAnimators();
         if (firstIn) { RunObjects(false); ChangeEnvironment(); GrowPlants(); }
-        whenPlayerEntersZone.Invoke();
+        InvokeEvents();
         bool any = false;
         foreach (var t in Timelines)
         {
             var r = TimelineRunner.For(t);
-            if (r.isPlaying) continue;
+            if (r.isPlaying) { Say(t.name + " still playing"); continue; }
             r.Play(loops, (TimelineRunner.EndAction)atTheEnd);
+            Say(t.name + " started");
             any = true;
         }
         if (any || Animators.Any() || Objects.Any() || Plants.Any() || changeEnvironment || whenPlayerEntersZone.GetPersistentEventCount() > 0) m_Played = true;
@@ -191,8 +200,24 @@ public class TimelineTrigger : MonoBehaviour
 
     void OnTriggerExit(Collider other)
     {
-        if (!enabled || !IsPlayer(other) || m_PlayerInside == 0) return;
-        if (--m_PlayerInside == 0 && switchBackWhenLeaving) { RunObjects(true); RestoreEnvironment(); }
+        if (!enabled) return;
+        if (!IsPlayer(other)) { Say(other.name + " left"); return; }
+        if (m_PlayerInside == 0) return;
+        if (--m_PlayerInside > 0) return;
+        Say("Player left");
+        if (switchBackWhenLeaving) { RunObjects(true); RestoreEnvironment(); }
+    }
+
+    void InvokeEvents()
+    {
+        int n = whenPlayerEntersZone.GetPersistentEventCount();
+        if (n == 0) return;
+        whenPlayerEntersZone.Invoke();
+        for (int i = 0; i < n; i++)
+        {
+            var target = whenPlayerEntersZone.GetPersistentTarget(i);
+            Say((target != null ? target.name : "?") + "." + whenPlayerEntersZone.GetPersistentMethodName(i) + " called");
+        }
     }
 
     /// <summary>Each plant grows by its number of stages (after the last stage, Wild Harvest crops start again).</summary>
@@ -207,6 +232,7 @@ public class TimelineTrigger : MonoBehaviour
             for (int i = 0; i < Mathf.Max(1, p.stagesPerVisit); i++)
                 Unity.VisualScripting.CustomEvent.Trigger(target, PlantGrowthEvent);
             if (gate) vars.Set("Collision Trigger", false);
+            Say(p.plant.name + " grows");
         }
     }
 
@@ -258,6 +284,7 @@ public class TimelineTrigger : MonoBehaviour
             RenderSettings.ambientLight = ambientColor;
         }
         DynamicGI.UpdateEnvironment();
+        Say("Environment changed");
     }
 
     void RestoreEnvironment()
@@ -271,6 +298,7 @@ public class TimelineTrigger : MonoBehaviour
         if (s.camera != null) { s.camera.clearFlags = s.clear; s.camera.backgroundColor = s.background; }
         DynamicGI.UpdateEnvironment();
         m_SavedEnvironment = null;
+        Say("Environment back");
     }
 
     /// <summary>Turns the objects (or their parts) off / on / over. back = undo it (the player walked out).</summary>
@@ -282,6 +310,7 @@ public class TimelineTrigger : MonoBehaviour
             bool want = o.action == ObjectDo.Toggle ? !on : (o.action == ObjectDo.TurnOn) != back;
             if (o.part == null) o.target.SetActive(want);
             else SetOn(o.part, want);
+            Say(o.target.name + (o.part != null ? " " + o.part.GetType().Name : "") + (want ? " on" : " off"));
         }
     }
 
@@ -299,7 +328,7 @@ public class TimelineTrigger : MonoBehaviour
         foreach (var a in Animators)
         {
             var anim = a.animator;
-            if (a.action == AnimatorDo.SwitchOff) { anim.enabled = false; continue; }
+            if (a.action == AnimatorDo.SwitchOff) { anim.enabled = false; Say(anim.name + " animator off"); continue; }
             anim.enabled = true;
             switch (a.action)
             {
@@ -308,7 +337,14 @@ public class TimelineTrigger : MonoBehaviour
                 case AnimatorDo.BoolOn: anim.SetBool(a.name, true); break;
                 case AnimatorDo.BoolOff: anim.SetBool(a.name, false); break;
             }
+            Say(anim.name + " " + a.name + (a.action == AnimatorDo.BoolOn ? " on" : a.action == AnimatorDo.BoolOff ? " off" : ""));
         }
+    }
+
+    /// <summary>A Console message, when Debug messages is on. Click it to select the zone.</summary>
+    void Say(string message)
+    {
+        if (debugMessages) Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, this, "{0}", "<b>" + name + "</b>  " + message);   // no stack trace under it
     }
 
     bool IsPlayer(Collider other)
