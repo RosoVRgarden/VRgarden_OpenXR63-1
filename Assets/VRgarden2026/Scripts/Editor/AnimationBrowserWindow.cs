@@ -14,7 +14,15 @@ using UnityEngine;
 /// </summary>
 public class AnimationBrowserWindow : EditorWindow
 {
-    const string k_DefaultFolder = "Assets/VRgarden Animations";   // opened by default; if missing, no folder (None)
+    // Opened by default: the "VRgarden Animations" folder, in Assets or in Assets/_Characters (or anywhere else). None: no folder.
+    static readonly string[] k_DefaultFolders = { "Assets/VRgarden Animations", "Assets/_Characters/VRgarden Animations" };
+
+    static string DefaultFolder()
+    {
+        foreach (var f in k_DefaultFolders) if (AssetDatabase.IsValidFolder(f)) return f;
+        return AssetDatabase.FindAssets("VRgarden Animations t:Folder").Select(AssetDatabase.GUIDToAssetPath)
+            .Where(p => System.IO.Path.GetFileName(p) == "VRgarden Animations").OrderBy(p => p.Length).FirstOrDefault();
+    }
     // Prefixes hidden in the list (the assets keep their names): ctrl_, MCU_ ...
     static readonly Regex k_Prefix = new Regex(@"^((ctrl|mcu)[_\- ]+)+", RegexOptions.IgnoreCase);
 
@@ -55,7 +63,7 @@ public class AnimationBrowserWindow : EditorWindow
     string m_DragTitle;
     Vector2 m_DragStart;
 
-    [MenuItem("Tools/Animation/Animation Browser", false, 1001)]
+    [MenuItem("Tools/Animation/Animation Browser", false, -999999)]
     static void Open()
     {
         var w = GetWindow<AnimationBrowserWindow>("Animation Browser");
@@ -64,17 +72,19 @@ public class AnimationBrowserWindow : EditorWindow
 
     void OnEnable()
     {
-        m_GroupByFolder = EditorPrefs.GetBool(k_PrefGroup, false);
-        m_Folder = AssetDatabase.IsValidFolder(k_DefaultFolder) ? AssetDatabase.LoadAssetAtPath<DefaultAsset>(k_DefaultFolder) : null;
+        m_GroupByFolder = true;   // always one group per folder (the controller view was removed)
+        var start = DefaultFolder();
+        m_Folder = start != null ? AssetDatabase.LoadAssetAtPath<DefaultAsset>(start) : null;
         Scan();
     }
 
     // The window may stay open on None: pick the default folder up as soon as it exists.
     void OnFocus()
     {
-        if (m_Folder == null && AssetDatabase.IsValidFolder(k_DefaultFolder))
+        string start;
+        if (m_Folder == null && (start = DefaultFolder()) != null)
         {
-            m_Folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(k_DefaultFolder);
+            m_Folder = AssetDatabase.LoadAssetAtPath<DefaultAsset>(start);
             Scan();
         }
     }
@@ -89,7 +99,8 @@ public class AnimationBrowserWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Animation Browser", "Drag a clip (or a controller) onto a Timeline Animation track.");
+        ArrowKeys();
+        VRgardenStyles.Banner("Animation Browser", "Drag a clip onto a Timeline Animation track.");
 
         VRgardenStyles.BeginSection("Import Folder", "The folder whose animations are listed below. Drag a folder from the Project window, or pick one.");
         using (new EditorGUILayout.HorizontalScope())
@@ -102,29 +113,16 @@ public class AnimationBrowserWindow : EditorWindow
         using (new EditorGUILayout.HorizontalScope())
         {
             m_Subfolders = EditorGUILayout.ToggleLeft(new GUIContent("Subfolders", "Also scan the folders inside."), m_Subfolders, GUILayout.Width(95));
-            if (!m_GroupByFolder)
-                m_LooseClips = EditorGUILayout.ToggleLeft(new GUIContent("Clips without controller", "Also list animation clips that no controller uses, grouped by the file (FBX) they come from."), m_LooseClips);
         }
         VRgardenStyles.EndSection();
 
-        VRgardenStyles.BeginSection("Group by", "Controllers: one group per Animator Controller. Folders: one group per folder, as in the Project window.");
-        EditorGUI.BeginChangeCheck();
-        int mode = GUILayout.Toolbar(m_GroupByFolder ? 1 : 0, new[] {
-            new GUIContent(k_GroupModes[0], "One group per Animator Controller (plus clips no controller uses)."),
-            new GUIContent(k_GroupModes[1], "One group per folder, as in the Project window: every clip, controllers ignored.") });
-        if (EditorGUI.EndChangeCheck())
-        {
-            m_GroupByFolder = mode == 1;
-            EditorPrefs.SetBool(k_PrefGroup, m_GroupByFolder);
-            Scan();
-        }
-        VRgardenStyles.EndSection();
-
-        VRgardenStyles.BeginSection("Animations", "Drag a clip (or a controller) onto a Timeline Animation track. Double-click: show it in the Project window.", GUILayout.ExpandHeight(true));
-        m_Search = EditorGUILayout.TextField(new GUIContent("Search", "Words in a controller or clip name, e.g. 'walk left'. All words must match."), m_Search, EditorStyles.toolbarSearchField);
+        VRgardenStyles.BeginSection("Animations", "Drag a clip onto a Timeline Animation track. Double-click: show it in the Project window.", GUILayout.ExpandHeight(true));
+        GUILayout.Space(-3);   // search line 3 points higher
+        m_Search = EditorGUILayout.TextField(new GUIContent("Search", "Words in a folder or clip name, e.g. 'walk left'. All words must match."), m_Search, EditorStyles.toolbarSearchField);
         EditorGUILayout.LabelField(m_Status, EditorStyles.miniLabel);
 
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+        m_VisibleBuild.Clear();
         string[] words = m_Search.ToLowerInvariant().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
         int shown = 0;
         foreach (var e in m_Entries)
@@ -139,8 +137,13 @@ public class AnimationBrowserWindow : EditorWindow
             if (!searchingClip) e.open = open;
             if (open) foreach (var c in clips) DrawClipRow(c);
         }
-        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? (m_Folder == null ? "No 'VRgarden Animations' folder in Assets. Drag a folder into Import Folder and press Scan." : m_GroupByFolder ? "No clips found in this folder." : "No controllers or clips found in this folder.") : "Nothing matches '" + m_Search + "'.", MessageType.Info);
+        if (shown == 0) EditorGUILayout.HelpBox(m_Entries.Count == 0 ? (m_Folder == null ? "No 'VRgarden Animations' folder in Assets or Assets/_Characters. Drag a folder into Import Folder and press Scan." : "No clips found in this folder.") : "Nothing matches '" + m_Search + "'.", MessageType.Info);
         EditorGUILayout.EndScrollView();
+        if (Event.current.type == EventType.Repaint)
+        {
+            m_ViewHeight = GUILayoutUtility.GetLastRect().height;
+            m_Visible = new List<string>(m_VisibleBuild);
+        }
         VRgardenStyles.EndSection();
 
         HandleDragOut();
@@ -157,9 +160,29 @@ public class AnimationBrowserWindow : EditorWindow
                  : e.path.Contains("#") ? EditorGUIUtility.IconContent("AnimationClip Icon").image
                  : AssetDatabase.GetCachedIcon(e.path);   // no loading
         string name = e.isFolder ? e.name : Display(e.name);
-        GUI.Label(label, new GUIContent(" " + name + "  (" + clips.Length + ")", icon, e.path + "\nDrag: drops all its clips onto the Timeline. Double-click: show in the Project window."), EditorStyles.boldLabel);
+        GUI.Label(label, new GUIContent(" " + name + "  (" + clips.Length + ")", icon), EditorStyles.boldLabel);
         DragSource(label, clips, name);
         PingOnDoubleClick(label, e.path.Contains("#") ? null : e.path, null);
+    }
+
+    string m_SelectedClip;   // path|name of the clip last clicked
+    List<string> m_Visible = new List<string>();        // clips shown in the list, top to bottom (last repaint)
+    readonly List<string> m_VisibleBuild = new List<string>();
+    bool m_ScrollToSelected;
+    float m_ViewHeight;
+
+    /// <summary>Up / Down arrows: select the clip above / below (in the open folders).</summary>
+    void ArrowKeys()
+    {
+        var ev = Event.current;
+        if (ev.type != EventType.KeyDown || (ev.keyCode != KeyCode.UpArrow && ev.keyCode != KeyCode.DownArrow) || m_Visible.Count == 0) return;
+        int i = m_Visible.IndexOf(m_SelectedClip);
+        i = i < 0 ? 0 : Mathf.Clamp(i + (ev.keyCode == KeyCode.DownArrow ? 1 : -1), 0, m_Visible.Count - 1);
+        m_SelectedClip = m_Visible[i];
+        m_ScrollToSelected = true;
+        GUIUtility.keyboardControl = 0;   // leave the search box
+        ev.Use();
+        Repaint();
     }
 
     void DrawClipRow(ClipInfo clip)
@@ -167,10 +190,25 @@ public class AnimationBrowserWindow : EditorWindow
         var rect = EditorGUILayout.GetControlRect(false, 20);
         var info = new Rect(rect.xMax - 70, rect.y + 1, 68, 18);
         var label = new Rect(rect.x + 22, rect.y + 1, info.x - rect.x - 26, 18);
+        // Selected clip: highlighted like a selected row in the Project window.
+        string key = clip.path + "|" + clip.name;
+        var ev = Event.current;
+        if (ev.type == EventType.MouseDown && ev.button == 0 && rect.Contains(ev.mousePosition)) { m_SelectedClip = key; Repaint(); }
+        m_VisibleBuild.Add(key);
+        if (key == m_SelectedClip && m_ScrollToSelected && ev.type == EventType.Repaint && m_ViewHeight > 0)
+        {
+            // Keep the selected clip in view.
+            if (rect.y < m_Scroll.y) m_Scroll.y = rect.y;
+            else if (rect.yMax > m_Scroll.y + m_ViewHeight) m_Scroll.y = rect.yMax - m_ViewHeight;
+            m_ScrollToSelected = false;
+            Repaint();
+        }
+        if (key == m_SelectedClip && ev.type == EventType.Repaint)
+            EditorGUI.DrawRect(new Rect(rect.x + 18, rect.y, rect.width - 18, rect.height), EditorGUIUtility.isProSkin ? new Color(0.17f, 0.36f, 0.53f) : new Color(0.23f, 0.45f, 0.69f, 0.6f));
         string tip = clip.path + " (" + clip.name + ")\n" + clip.length.ToString("0.00") + " s, " + clip.frameRate + " fps" +
                      (clip.human ? ", humanoid" : "") + (clip.loop ? ", loops" : "") + "\nDrag onto a Timeline Animation track. Double-click: show in the Project window.";
-        GUI.Label(label, new GUIContent(Display(clip.name), EditorGUIUtility.IconContent("AnimationClip Icon").image, tip));
-        GUI.Label(info, clip.length.ToString("0.0") + " s" + (clip.loop ? " ⟳" : "") + (clip.human ? " H" : ""), EditorStyles.miniLabel);
+        GUI.Label(label, new GUIContent(Display(clip.name), EditorGUIUtility.IconContent("AnimationClip Icon").image));   // no tip over the clips
+        GUI.Label(info, clip.length.ToString("0.0") + "s", EditorStyles.miniLabel);   // e.g. 5.5s
         DragSource(label, new[] { clip }, Display(clip.name));
         PingOnDoubleClick(label, clip.path, clip);
     }

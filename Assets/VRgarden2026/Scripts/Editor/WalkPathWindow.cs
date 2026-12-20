@@ -22,7 +22,7 @@ public class WalkPathWindow : EditorWindow
     string m_Message = "";
     Vector2 m_Scroll;
 
-    [MenuItem("Tools/Animation/Walk Path", false, 1005)]
+    [MenuItem("Tools/Animation/Walk Path", false, -999996)]
     static void Open()
     {
         var w = GetWindow<WalkPathWindow>("Walk Path");

@@ -30,7 +30,7 @@ public class AttachPropWindow : EditorWindow
     string m_Message;
     MessageType m_MessageType;
 
-    [MenuItem("Tools/Animation/Attach Prop to Hand", false, 1002)]
+    [MenuItem("Tools/Animation/Attach Prop to Hand", false, -999997)]
     static void Open()
     {
         var w = GetWindow<AttachPropWindow>("Attach Prop to Hand");

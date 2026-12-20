@@ -283,7 +283,7 @@ public class CharacterImportWindow : EditorWindow
 
     struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
 
-    [MenuItem("Tools/Animation/Character Creator Import", false, 1000)]
+    [MenuItem("Tools/Animation/Character Creator Import", false, -1000000)]
     public static void ShowWindow() => GetWindow<CharacterImportWindow>("Character Creator Import");
 
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).

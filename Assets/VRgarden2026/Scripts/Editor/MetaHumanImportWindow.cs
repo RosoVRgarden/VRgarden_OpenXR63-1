@@ -292,7 +292,7 @@ public class MetaHumanImportWindow : EditorWindow
 
     struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
 
-    [MenuItem("Tools/Animation/MetaHuman Import", false, 1000)]
+    [MenuItem("Tools/Animation/MetaHuman Import", false, -1000000)]
     public static void ShowWindow() => GetWindow<MetaHumanImportWindow>("MetaHuman Import");
 
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).

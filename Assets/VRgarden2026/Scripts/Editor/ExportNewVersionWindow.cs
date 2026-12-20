@@ -25,7 +25,7 @@ public class ExportNewVersionWindow : EditorWindow
 
     class Entry { public string path; public DateTime modified; public bool include = true; }
 
-    [MenuItem("Tools/Utils/Export New Version as Package", false, 1009)]
+    [MenuItem("Tools/Utils/Export New Version as Package", false, -999991)]
     static void Open()
     {
         var w = GetWindow<ExportNewVersionWindow>("Export New Version");
@@ -128,6 +128,7 @@ public class ExportNewVersionWindow : EditorWindow
         if (ext == ".unity" || ext == ".unitypackage") return true;                   // scenes, packages
         if (name == "LightingData.asset" || name.StartsWith("Lightmap-") || name.StartsWith("ReflectionProbe-")) return true; // baked lighting of a scene
         if (path.Contains("/Samples/") || path.StartsWith("Assets/UnityPackages/")) return true;
+        if (name == "OpenXR Package Settings.asset") return true;                      // each project keeps its own OpenXR settings
         // Libraries shared separately (too big): any folder with these names, anywhere in Assets, any capitals.
         if (path.Split('/').Any(part => k_Libraries.Any(l => part.Equals(l, System.StringComparison.OrdinalIgnoreCase)))) return true;
         if (AssetDatabase.AssetPathToGUID(path) == "") return true;                        // not an asset Unity knows

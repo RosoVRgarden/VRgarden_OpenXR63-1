@@ -90,7 +90,9 @@ public class ReadmeEditor : Editor
             if (readme.icon != null)
             {
                 GUILayout.Space(k_Space);
-                GUILayout.Label(readme.icon, GUILayout.Width(iconWidth), GUILayout.Height(iconWidth));
+                // As tall as the picture itself (not a square), so the title is centred on it.
+                float iconHeight = readme.icon.width > 0 ? iconWidth * readme.icon.height / readme.icon.width : iconWidth;
+                GUILayout.Label(readme.icon, GUILayout.Width(iconWidth), GUILayout.Height(iconHeight));
             }
             GUILayout.Space(k_Space);
             GUILayout.BeginVertical();
@@ -225,11 +227,11 @@ public class ReadmeEditor : Editor
         m_BodyStyle.richText = true;
 
         m_TitleStyle = new GUIStyle(m_BodyStyle);
-        m_TitleStyle.fontSize = 26;
+        m_TitleStyle.fontSize = 22;
 
         m_HeadingStyle = new GUIStyle(m_BodyStyle);
         m_HeadingStyle.fontStyle = FontStyle.Bold;
-        m_HeadingStyle.fontSize = 18;
+        m_HeadingStyle.fontSize = 16;
 
         m_LinkStyle = new GUIStyle(m_BodyStyle);
         m_LinkStyle.wordWrap = false;

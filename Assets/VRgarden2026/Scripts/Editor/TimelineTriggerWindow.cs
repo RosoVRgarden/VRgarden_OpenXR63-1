@@ -18,7 +18,7 @@ public class TimelineTriggerWindow : EditorWindow
     static readonly string[] k_ObjectDoNames = { "Turn off", "Turn on", "Toggle" };
 
     TimelineTrigger.ZoneType m_Type = TimelineTrigger.ZoneType.Start;
-    List<PlayableDirector> m_Timelines = new List<PlayableDirector> { null };
+    List<PlayableDirector> m_Timelines = new List<PlayableDirector>();   // empty until a Timeline is added
     List<TimelineTrigger.AnimatorAction> m_Animators = new List<TimelineTrigger.AnimatorAction>();
     List<TimelineTrigger.ObjectAction> m_Objects = new List<TimelineTrigger.ObjectAction>();
     bool m_SwitchBack, m_Debug;
@@ -41,7 +41,7 @@ public class TimelineTriggerWindow : EditorWindow
     bool HasTargets => Chosen.Any() || ChosenAnimators.Any() || ChosenObjects.Any() || ChosenPlants.Any() || m_ChangeEnv;
     bool IsStart => m_Type == TimelineTrigger.ZoneType.Start;
 
-    [MenuItem("Tools/Animation/Multi Trigger Zone", false, 1004)]
+    [MenuItem("Tools/Animation/Multi Trigger Zone", false, -999998)]
     static void Open()
     {
         var w = GetWindow<TimelineTriggerWindow>("Multi Trigger Zone");
@@ -63,7 +63,6 @@ public class TimelineTriggerWindow : EditorWindow
             m_Collider = go.GetComponent<Collider>();
             m_Type = t.zoneType;
             m_Timelines = t.Timelines.ToList();
-            if (m_Timelines.Count == 0) m_Timelines.Add(null);
             m_Animators = t.Animators.Select(a => new TimelineTrigger.AnimatorAction { animator = a.animator, action = a.action, name = a.name }).ToList();
             m_Objects = t.Objects.Select(o => new TimelineTrigger.ObjectAction { target = o.target, part = o.part, action = o.action }).ToList();
             m_SwitchBack = t.switchBackWhenLeaving;
@@ -87,33 +86,25 @@ public class TimelineTriggerWindow : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Multi Trigger Zone", "Walk into the zone to start or stop timeline(s), animator(s), object(s), Wild Harvest plant(s), the environment lighting and/or event(s).");
+        VRgardenStyles.Banner("Multi Trigger Zone", 11, "Walk into the zone to start or stop timeline(s), animator(s), game object(s), Wild Harvest plant(s), the environment lighting and/or event(s).");
         m_Page = EditorGUILayout.BeginScrollView(m_Page);   // the whole window scrolls when it is small
 
-        // Type
-        VRgardenStyles.BeginSection("Zone type", "Start zone: walking in plays. Stop zone: walking in stops.");
-        m_Type = (TimelineTrigger.ZoneType)GUILayout.Toolbar((int)m_Type, new[] {
-            new GUIContent("▶  Start zone", "Walking in plays the Timelines."),
-            new GUIContent("■  Stop zone", "Walking in stops the Timelines straight away.") }, GUILayout.Height(24));
-        VRgardenStyles.EndSection();
-
         // Timelines
-        VRgardenStyles.BeginSection("Timeline(s)", "The objects with a Playable Director (drag them from the Hierarchy). One zone can control several.");
+        VRgardenStyles.BeginSection("Timeline(s)", "The game objects with a Playable Director (drag them from the Hierarchy). One zone can control several.");
         for (int i = 0; i < m_Timelines.Count; i++)
             using (new EditorGUILayout.HorizontalScope())
             {
                 m_Timelines[i] = (PlayableDirector)EditorGUILayout.ObjectField(m_Timelines[i], typeof(PlayableDirector), true);
                 SelectButton(m_Timelines[i]);
-                using (new EditorGUI.DisabledScope(m_Timelines.Count == 1 && m_Timelines[0] == null))
-                    if (GUILayout.Button(new GUIContent("–", "Remove this Timeline from the zone."), GUILayout.Width(22)))
-                    {
-                        m_Timelines.RemoveAt(i);
-                        if (m_Timelines.Count == 0) m_Timelines.Add(null);
-                        GUIUtility.ExitGUI();
-                    }
+                if (GUILayout.Button(new GUIContent("–", "Remove this Timeline from the zone."), GUILayout.Width(22)))
+                {
+                    m_Timelines.RemoveAt(i);
+                    GUIUtility.ExitGUI();
+                }
             }
-        GUILayout.Space(4);
-        if (GUILayout.Button(new GUIContent("+ Add a Timeline", "Another Timeline for the same zone."), GUILayout.Width(130))) m_Timelines.Add(null);
+        if (m_Timelines.Count > 0) GUILayout.Space(4);
+        if (GUILayout.Button(new GUIContent("+ Add a Timeline", "Adds the Timeline(s) selected in the Hierarchy. Nothing selected: adds an empty box to drag one into."), GUILayout.Width(130)))
+            AddSelectedTimelines();
         VRgardenStyles.EndSection();
 
         // Animators (animations without a Timeline)
@@ -128,31 +119,34 @@ public class TimelineTriggerWindow : EditorWindow
                 if (GUILayout.Button(new GUIContent("–", "Remove this Animator from the zone."), GUILayout.Width(22))) { m_Animators.RemoveAt(i); GUIUtility.ExitGUI(); }
             }
             if (a.action != TimelineTrigger.AnimatorDo.SwitchOff)
+            {
+                GUILayout.Space(3);   // a little lower than the Animator row
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.Space(14);
                     var options = NameOptions(a.animator, a.action);
                     string what = a.action == TimelineTrigger.AnimatorDo.PlayState ? "State" : a.action == TimelineTrigger.AnimatorDo.FireTrigger ? "Trigger" : "Bool";
+                    GUILayout.Label(new GUIContent(what, "Chosen from the Animator Controller of the Animator above."), GUILayout.Width(50));   // the word sits next to its menu
                     if (options != null && options.Length > 0)
                     {
                         int k = System.Array.IndexOf(options, a.name);
                         if (k < 0) { k = 0; a.name = options[0]; }
-                        a.name = options[EditorGUILayout.Popup(what, k, options)];
+                        a.name = options[EditorGUILayout.Popup(k, options)];
                     }
                     else
-                    {
-                        a.name = EditorGUILayout.TextField(new GUIContent(what, "The name as written in the Animator window."), a.name);
-                        if (a.animator != null) GUILayout.Label("(none found)", EditorStyles.miniLabel, GUILayout.Width(70));
-                    }
+                        using (new EditorGUI.DisabledScope(true))
+                            EditorGUILayout.Popup(0, new[] { "" });   // none in the controller: an empty menu
+                    GUILayout.Space(90 + 22 + 8);   // ends under the Animator box (not under the action menu and – button)
                 }
+            }
         }
         if (m_Animators.Count > 0) GUILayout.Space(4);
-        if (GUILayout.Button(new GUIContent("+ Add an Animator", "An Animator (e.g. a door or an object with an Animator Controller) for the same zone."), GUILayout.Width(130)))
+        if (GUILayout.Button(new GUIContent("+ Add an Animator", "An Animator (e.g. a door or a game object with an Animator Controller) for the same zone."), GUILayout.Width(130)))
             m_Animators.Add(new TimelineTrigger.AnimatorAction());
         VRgardenStyles.EndSection();
 
-        // Objects: turn an object, or a script / renderer / collider inside it, off or on
-        VRgardenStyles.BeginSection("Object(s)", "Turn an object off or on when the player walks in (e.g. the Water System when walking indoors), or only one script, renderer or collider inside it.");
+        // Game objects: turn a game object, or a script / renderer / collider inside it, off or on
+        VRgardenStyles.BeginSection("Game Object(s)", "Turn a game object off or on when the player walks in (e.g. the Water System when walking indoors), or only one script, renderer or collider inside it.");
         for (int i = 0; i < m_Objects.Count; i++)
         {
             var o = m_Objects[i];
@@ -163,22 +157,22 @@ public class TimelineTriggerWindow : EditorWindow
                 if (o.target != before) o.part = null;
                 o.action = (TimelineTrigger.ObjectDo)EditorGUILayout.Popup((int)o.action, k_ObjectDoNames, GUILayout.Width(80));
                 SelectButton(o.target);
-                if (GUILayout.Button(new GUIContent("–", "Remove this object from the zone."), GUILayout.Width(22))) { m_Objects.RemoveAt(i); GUIUtility.ExitGUI(); }
+                if (GUILayout.Button(new GUIContent("–", "Remove this game object from the zone."), GUILayout.Width(22))) { m_Objects.RemoveAt(i); GUIUtility.ExitGUI(); }
             }
             if (o.target != null)
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.Space(14);
                     var parts = Parts(o.target);
-                    var labels = new[] { "Whole object" }.Concat(parts.Select(p => PartName(o.target, p))).ToArray();
+                    var labels = new[] { "Whole game object" }.Concat(parts.Select(p => PartName(o.target, p))).ToArray();
                     int k = o.part == null ? 0 : System.Array.IndexOf(parts, o.part) + 1;
                     if (k < 0) k = 0;
-                    k = EditorGUILayout.Popup(new GUIContent("What", "Whole object: the object and everything in it. Or one script, renderer or collider found inside it."), k, labels);
+                    k = EditorGUILayout.Popup(new GUIContent("What", "Whole game object: the game object and everything in it. Or one script, renderer or collider found inside it."), k, labels);
                     o.part = k == 0 ? null : parts[k - 1];
                 }
         }
         if (m_Objects.Count > 0) GUILayout.Space(4);
-        if (GUILayout.Button(new GUIContent("+ Add an object", "Another object for the same zone: drag it from the Hierarchy (e.g. Water System) into the new box; its scripts are then offered under What."), GUILayout.Width(130)))
+        if (GUILayout.Button(new GUIContent("+ Add a game object", "Another game object for the same zone: drag it from the Hierarchy (e.g. Water System) into the new box; its scripts are then offered under What."), GUILayout.Width(150)))
             m_Objects.Add(new TimelineTrigger.ObjectAction());
         VRgardenStyles.EndSection();
 
@@ -237,7 +231,7 @@ public class TimelineTriggerWindow : EditorWindow
 
 
         // Event: call functions on any object
-        VRgardenStyles.BeginSection("Event(s)", "Call a function on any object when the player walks in: press +, drag the object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script).");
+        VRgardenStyles.BeginSection("Event(s)", "Call a function on any game object when the player walks in: press +, drag the game object into the box, then choose the function (e.g. GameObject › SetActive, AudioSource › Play, or a function of your own script).");
         var zone = m_Collider != null ? m_Collider.GetComponent<TimelineTrigger>() : null;
         if (zone != null)
         {
@@ -247,7 +241,7 @@ public class TimelineTriggerWindow : EditorWindow
             EditorGUILayout.PropertyField(so.FindProperty("whenPlayerEntersZone"), new GUIContent("When the player walks in"));
             so.ApplyModifiedProperties();
         }
-        else EditorGUILayout.LabelField("   Press Set up zone first, then add functions here.", EditorStyles.miniLabel);
+        else GUILayout.Label(new GUIContent(" Press Set up zone first", EditorGUIUtility.IconContent("console.warnicon.sml").image, "Events can be added once the zone exists."), GUILayout.Height(18));   // exclamation mark, aligned with the heading
         VRgardenStyles.EndSection();
 
         VRgardenStyles.BeginSection("Trigger zone", "Any collider in the scene, e.g. a Box Collider. It becomes an invisible trigger.");
@@ -262,6 +256,13 @@ public class TimelineTriggerWindow : EditorWindow
             using (new EditorGUI.DisabledScope(false))
                 if (GUILayout.Button(new GUIContent("Create a trigger box", "A 2 × 2.5 × 2 m box on the floor in front of the Scene view camera. Move and scale it where the player should walk in.")))
                     CreateBox();
+        VRgardenStyles.EndSection();
+
+        // Type
+        VRgardenStyles.BeginLightSection("Zone type", "Start zone: walking in plays. Stop zone: walking in stops.");
+        m_Type = (TimelineTrigger.ZoneType)GUILayout.Toolbar((int)m_Type, new[] {
+            new GUIContent("▶  Start zone", "Walking in plays the Timelines."),
+            new GUIContent("■  Stop zone", "Walking in stops the Timelines straight away.") }, GUILayout.Height(24));
         VRgardenStyles.EndSection();
 
         // Options
@@ -282,7 +283,7 @@ public class TimelineTriggerWindow : EditorWindow
                 EditorGUILayout.LabelField("   No Start zone plays " + string.Join(", ", unstarted) + ": it is stopped if it plays on its own.", EditorStyles.wordWrappedMiniLabel);
         }
         if (m_Objects.Count > 0 || m_ChangeEnv)
-            m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch object/environment back when player comes back", "When the player walks back out of the zone, the objects and the environment lighting go back as they were (e.g. the water and the sky come back outside)."), m_SwitchBack);
+            m_SwitchBack = EditorGUILayout.ToggleLeft(new GUIContent("Switch game object/environment back when player comes back", "When the player walks back out of the zone, the game objects and the environment lighting go back as they were (e.g. the water and the sky come back outside)."), m_SwitchBack);
         EditorGUI.BeginChangeCheck();
         m_Debug = EditorGUILayout.ToggleLeft(new GUIContent("Debug messages (Console)", "In Play mode, the zone writes in the Console what it sees and does: something entering or leaving, and everything it starts or stops. Click a message to select the zone. Applies at once."), m_Debug);
         if (EditorGUI.EndChangeCheck() && m_Collider != null)
@@ -298,21 +299,24 @@ public class TimelineTriggerWindow : EditorWindow
             if (GUILayout.Button(existing ? "Update zone" : "Set up zone", GUILayout.Height(28))) Apply();
         if (!string.IsNullOrEmpty(m_Message)) EditorGUILayout.HelpBox(m_Message, MessageType.Info);
 
-        // Zones already in the scene
-        var all = FindObjectsByType<TimelineTrigger>(FindObjectsInactive.Include, FindObjectsSortMode.None).OrderBy(t => t.zoneType).ThenBy(t => t.name).ToArray();
-        EditorGUILayout.Space(6);
-        VRgardenStyles.BeginSection("Zones in this scene (" + all.Length + ")");
-        foreach (var t in all)
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                var names = t.Timelines.Select(d => d.name).Concat(t.Animators.Select(x => x.animator.name)).Concat(t.Objects.Select(x => x.target.name)).Concat(t.Plants.Select(x => x.plant.name)).ToArray();
-                bool start = t.zoneType == TimelineTrigger.ZoneType.Start;
-                string info = (start ? "▶ " : "■ ") + (names.Length > 0 ? string.Join(", ", names) : "nothing yet") + (start ? " · " + (t.loops == 0 ? "loops" : t.loops + "×") : "");
-                GUILayout.Label(new GUIContent(t.name + "  →  " + info, "Select it to edit its settings here."), GUILayout.MinWidth(100));
-                if (GUILayout.Button("Select", GUILayout.Width(60))) { Selection.activeGameObject = t.gameObject; EditorGUIUtility.PingObject(t.gameObject); }
-            }
-        VRgardenStyles.EndSection();
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("Version " + k_Version, EditorStyles.miniLabel);
+        }
         EditorGUILayout.EndScrollView();
+    }
+
+    const string k_Version = "2026.12.19";   // shown at the bottom of the window
+
+    /// <summary>Adds the Playable Directors selected in the Hierarchy (not already in the list), or an empty box when none is selected.</summary>
+    void AddSelectedTimelines()
+    {
+        var picked = Selection.gameObjects.Where(g => !EditorUtility.IsPersistent(g))
+            .Select(g => g.GetComponent<PlayableDirector>()).Where(d => d != null && !m_Timelines.Contains(d)).ToList();
+        if (picked.Count == 0) { m_Timelines.Add(null); return; }
+        m_Timelines.RemoveAll(d => d == null);   // fill empty boxes first
+        m_Timelines.AddRange(picked);
     }
 
     /// <summary>The trigger/bool parameters or state names of the Animator's controller, for the name pop-up.</summary>

@@ -41,12 +41,13 @@ namespace Quixel
         int m_MaxSizeIndex = 2;
         static readonly string[] k_MaxSizes = { "512", "1024", "2048", "4096", "8192" };
         Vector2 m_Tiling = Vector2.one;
+        float m_TilingRight, m_MenuLeft;   // right edge of the Tiling Y box / left edge of the Max Texture Size menu (last repaint)
         bool m_ApplyToSelection;
 
         Vector2 m_Scroll;
         string m_Log = "";
 
-        [MenuItem("Tools/Material/Material Importer", false, 1004)]
+        [MenuItem("Tools/Material/Material Importer", false, -999996)]
         public static void Open()
         {
             var w = GetWindow<MegascansManualImporter>("Material Importer");
@@ -86,7 +87,7 @@ namespace Quixel
                 EditorGUI.indentLevel--;
             }
             m_Roughness = Slot("Roughness", m_Roughness, "Black = shiny, white = matte. Converted to Unity smoothness.");
-            m_Gloss = Slot("Gloss (instead of Roughness)", m_Gloss, "Only if there is no Roughness map. Gloss is the inverse of roughness.");
+            m_Gloss = Slot("Gloss (alt Roughness)", m_Gloss, "Only if there is no Roughness map. Gloss is the inverse of roughness.");
             m_Metalness = Slot("Metalness", m_Metalness, "Optional: most Megascans surfaces are not metal.");
             m_AO = Slot("Ambient Occlusion (AO)", m_AO, "Darkens cracks and crevices.");
             m_Height = Slot("Displacement / Height", m_Height, "Optional: used for a parallax (fake depth) effect.");
@@ -103,12 +104,41 @@ namespace Quixel
             VRgardenStyles.EndSection();
 
             VRgardenStyles.BeginSection("Options");
-            m_MaxSizeIndex = EditorGUILayout.Popup(new GUIContent("Max Texture Size", "Same option as the old Bridge importer. 2048 is a good balance for VR."), m_MaxSizeIndex, k_MaxSizes);
-            m_Tiling = EditorGUILayout.Vector2Field(new GUIContent("Tiling", "How many times the texture repeats on a surface."), m_Tiling);
+            float oldLabelWidth = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = Mathf.Max(oldLabelWidth, 175);   // room for "Apply To Selected Objects"
+            using (new EditorGUILayout.HorizontalScope())   // the menu ends under the right edge of the Tiling Y box
+            {
+                EditorGUILayout.PrefixLabel(new GUIContent("Max Texture Size", "Same option as the old Bridge importer. 2048 is a good balance for VR."));
+                float w = m_TilingRight > 0 && m_MenuLeft > 0 ? Mathf.Max(60, m_TilingRight - m_MenuLeft) : 170;
+                m_MaxSizeIndex = EditorGUILayout.Popup(m_MaxSizeIndex, k_MaxSizes, GUILayout.Width(w));
+                if (Event.current.type == EventType.Repaint)
+                {
+                    float left = GUILayoutUtility.GetLastRect().x;
+                    if (!Mathf.Approximately(left, m_MenuLeft)) { m_MenuLeft = left; Repaint(); }
+                }
+                GUILayout.FlexibleSpace();
+            }
+            GUILayout.Space(3);   // a little space above Tiling
+            using (new EditorGUILayout.HorizontalScope())   // Tiling   X [ ]   Y [ ] on one line, small boxes (room for 100.000)
+            {
+                EditorGUILayout.PrefixLabel(new GUIContent("Tiling", "How many times the texture repeats on a surface."));
+                GUILayout.Label("X", GUILayout.Width(12));
+                m_Tiling.x = EditorGUILayout.FloatField(m_Tiling.x, GUILayout.Width(64));
+                GUILayout.Space(8);
+                GUILayout.Label("Y", GUILayout.Width(12));
+                m_Tiling.y = EditorGUILayout.FloatField(m_Tiling.y, GUILayout.Width(64));
+                if (Event.current.type == EventType.Repaint)
+                {
+                    float right = GUILayoutUtility.GetLastRect().xMax;
+                    if (!Mathf.Approximately(right, m_TilingRight)) { m_TilingRight = right; Repaint(); }
+                }
+                GUILayout.FlexibleSpace();
+            }
+            GUILayout.Space(3);   // a little space under the X / Y line
             bool hasHeight = m_Height != null || (m_Packed != null && m_PackedLayout == PackedLayout.ORDp_AoRoughDisplacement);
             using (new EditorGUI.DisabledScope(!hasHeight))
             {
-                m_UseHeight = EditorGUILayout.Toggle(new GUIContent("Use Height (parallax)", "Fakes depth using the height map. Small values look best (0.005-0.02)."), m_UseHeight && hasHeight);
+                m_UseHeight = Tick(new GUIContent("Use Height (parallax)", "Fakes depth using the height map. Small values look best (0.005-0.02)."), m_UseHeight && hasHeight);
                 if (m_UseHeight)
                 {
                     EditorGUI.indentLevel++;
@@ -123,11 +153,13 @@ namespace Quixel
                 if (m_BaseHasCutout && m_Opacity == null) m_UseBaseAlpha = true;   // found by itself: on
             }
             using (new EditorGUI.DisabledScope(m_BaseColor == null || m_Opacity != null))
-                m_UseBaseAlpha = EditorGUILayout.Toggle(new GUIContent("Cutout: Base Color Alpha" + (m_BaseHasCutout ? " (found)" : ""),
+                m_UseBaseAlpha = Tick(new GUIContent("Cutout: Base Color Alpha" + (m_BaseHasCutout ? " (found)" : ""),
                     "The base colour has its own transparency (e.g. Poliigon ALPHAMASKED grates, fences, leaves): transparent parts are cut out. Ticked by itself when the alpha has holes. An Opacity map, if there is one, is used instead."), m_UseBaseAlpha && m_Opacity == null);
             using (new EditorGUI.DisabledScope(m_Opacity == null && !m_UseBaseAlpha))
-                m_DoubleSidedCutout = EditorGUILayout.Toggle(new GUIContent("Cutout: Double Sided", "With an opacity map or base colour alpha the material uses Alpha Clipping; leaves, grates and fences usually need both sides visible."), m_DoubleSidedCutout);
-            m_ApplyToSelection = EditorGUILayout.Toggle(new GUIContent("Apply To Selected Objects", "Put the new material on the objects selected in the Hierarchy (like Bridge's 'Apply to Selection')."), m_ApplyToSelection);
+                m_DoubleSidedCutout = Tick(new GUIContent("Cutout: Double Sided", "With an opacity map or base colour alpha the material uses Alpha Clipping; leaves, grates and fences usually need both sides visible."), m_DoubleSidedCutout);
+            m_ApplyToSelection = Tick(new GUIContent("Apply To Selected Objects", "Put the new material on the objects selected in the Hierarchy (like Bridge's 'Apply to Selection')."), m_ApplyToSelection);
+            GUILayout.Space(2);   // a little space after the last tick box
+            EditorGUIUtility.labelWidth = oldLabelWidth;
             VRgardenStyles.EndSection();
 
             EditorGUILayout.Space(2);
@@ -150,6 +182,18 @@ namespace Quixel
                 EditorGUILayout.HelpBox(m_Log, MessageType.Info);
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        /// <summary>A tick box lined up on the left with the Max Texture Size menu and the Tiling "X".</summary>
+        static bool Tick(GUIContent label, bool value)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.PrefixLabel(label);
+                value = GUILayout.Toggle(value, GUIContent.none, GUILayout.Width(18));
+                GUILayout.FlexibleSpace();
+            }
+            return value;
         }
 
         static Texture2D Slot(string label, Texture2D tex, string tip) =>

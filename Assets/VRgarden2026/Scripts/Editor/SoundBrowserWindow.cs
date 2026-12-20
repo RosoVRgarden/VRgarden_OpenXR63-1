@@ -34,7 +34,7 @@ public class SoundBrowserWindow : EditorWindow
     readonly Dictionary<string, string> m_Measured = new Dictionary<string, string>();   // path → "−31.2 LUFS · peak −12.0 dB"
     Vector2 m_DragStart;
 
-    [MenuItem("Tools/Audio/Sound Browser", false, 1003)]
+    [MenuItem("Tools/Audio/Sound Browser", false, -999997)]
     static void Open()
     {
         var w = GetWindow<SoundBrowserWindow>("Sound Browser");
@@ -76,6 +76,7 @@ public class SoundBrowserWindow : EditorWindow
 
     void OnGUI()
     {
+        ArrowKeys();
         VRgardenStyles.Banner("Sound Browser", "Click a sound to hear it, click again to stop. Drag it onto an object to give it an Audio Source.");
 
         using (VRgardenStyles.Section("Import Folder", "The folder whose sounds are listed below. Drag a folder from the Project window, or pick one."))
@@ -89,8 +90,9 @@ public class SoundBrowserWindow : EditorWindow
                 if (m_Folder != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(m_Folder))) m_Folder = null;
                 Scan();
             }
-            if (GUILayout.Button("Scan", GUILayout.Width(55))) Scan();
+            if (GUILayout.Button(new GUIContent("Scan", "List the sounds of the folder again."), GUILayout.Width(60))) Scan();   // same size as Stop
         }
+        GUILayout.Space(3);   // Subfolders, Loop and Stop a little lower
         using (new EditorGUILayout.HorizontalScope())
         {
             EditorGUI.BeginChangeCheck();
@@ -112,6 +114,7 @@ public class SoundBrowserWindow : EditorWindow
         EditorGUILayout.LabelField(m_Status, EditorStyles.miniLabel);
 
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+        m_VisibleBuild.Clear();
         string[] words = m_Search.ToLowerInvariant().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
         bool searching = words.Length > 0, single = m_Groups.Count == 1;
         int shown = 0;
@@ -136,17 +139,53 @@ public class SoundBrowserWindow : EditorWindow
             EditorGUILayout.HelpBox(m_Folder == null ? "No 'VRgarden Sounds' folder in Assets. Drag a folder into Folder." :
                                     m_Groups.Count == 0 ? "No sounds in this folder." : "Nothing matches '" + m_Search + "'.", MessageType.Info);
         EditorGUILayout.EndScrollView();
+        if (Event.current.type == EventType.Repaint)
+        {
+            m_ViewHeight = GUILayoutUtility.GetLastRect().height;
+            m_Visible = new List<Sound>(m_VisibleBuild);
+        }
         }
 
         HandleDragOut();
     }
 
+    List<Sound> m_Visible = new List<Sound>();          // sounds shown in the list, top to bottom (last repaint)
+    readonly List<Sound> m_VisibleBuild = new List<Sound>();
+    bool m_ScrollToSelected;
+    float m_ViewHeight;
+
+    /// <summary>Up / Down arrows: select and play the sound above / below (in the open folders), as in the Animation Browser.</summary>
+    void ArrowKeys()
+    {
+        var ev = Event.current;
+        if (ev.type != EventType.KeyDown || (ev.keyCode != KeyCode.UpArrow && ev.keyCode != KeyCode.DownArrow) || m_Visible.Count == 0) return;
+        int i = m_Selected == null ? -1 : m_Visible.FindIndex(x => x.path == m_Selected.path);
+        i = i < 0 ? 0 : Mathf.Clamp(i + (ev.keyCode == KeyCode.DownArrow ? 1 : -1), 0, m_Visible.Count - 1);
+        m_Selected = m_Visible[i];
+        Play(m_Selected);
+        m_ScrollToSelected = true;
+        GUIUtility.keyboardControl = 0;   // leave the search box
+        ev.Use();
+        Repaint();
+    }
+
     void DrawSound(Sound s)
     {
         bool playing = m_Playing == s.path;
+        bool selected = m_Selected != null && m_Selected.path == s.path;
         var rect = EditorGUILayout.GetControlRect(false, 20);
-        if (playing) EditorGUI.DrawRect(rect, new Color(0.2f, 0.6f, 1f, 0.18f));
-        else if (m_Selected != null && m_Selected.path == s.path) EditorGUI.DrawRect(rect, new Color(0.5f, 0.5f, 0.5f, 0.15f));
+        m_VisibleBuild.Add(s);
+        if (selected && m_ScrollToSelected && Event.current.type == EventType.Repaint && m_ViewHeight > 0)
+        {
+            // Keep the selected sound in view.
+            if (rect.y < m_Scroll.y) m_Scroll.y = rect.y;
+            else if (rect.yMax > m_Scroll.y + m_ViewHeight) m_Scroll.y = rect.yMax - m_ViewHeight;
+            m_ScrollToSelected = false;
+            Repaint();
+        }
+        // Selected: highlighted like a selected row in the Project window (same as the Animation Browser).
+        if (selected) EditorGUI.DrawRect(rect, EditorGUIUtility.isProSkin ? new Color(0.17f, 0.36f, 0.53f) : new Color(0.23f, 0.45f, 0.69f, 0.6f));
+        else if (playing) EditorGUI.DrawRect(rect, new Color(0.2f, 0.6f, 1f, 0.18f));
         var icon = new Rect(rect.x + 4, rect.y + 1, 18, 18);
         var info = new Rect(rect.xMax - 52, rect.y + 1, 50, 18);
         var label = new Rect(icon.xMax + 2, rect.y + 1, info.x - icon.xMax - 6, 18);

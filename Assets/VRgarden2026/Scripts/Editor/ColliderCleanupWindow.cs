@@ -50,7 +50,7 @@ public class ColliderCleanupWindow : EditorWindow
     Material m_Mat;
     GUIStyle m_Name, m_Kind, m_Tris, m_Legend;
 
-    [MenuItem("Tools/Performance/Collider Cleanup", false, 1009)]
+    [MenuItem("Tools/Performance/Collider Cleanup", false, -999991)]
     static void Open()
     {
         var w = GetWindow<ColliderCleanupWindow>("Collider Cleanup");

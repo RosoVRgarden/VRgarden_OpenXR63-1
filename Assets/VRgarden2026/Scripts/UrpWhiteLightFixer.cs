@@ -30,7 +30,7 @@ public class UrpWhiteLightFixer : EditorWindow
     GUIStyle titleStyle;
     GUIStyle wrapStyle;
 
-    [MenuItem("Tools/Utils/URP White Light Fixer", false, 1010)]
+    [MenuItem("Tools/Utils/URP White Light Fixer", false, -999990)]
     static void Open()
     {
         UrpWhiteLightFixer w = GetWindow<UrpWhiteLightFixer>("White Light Fixer");

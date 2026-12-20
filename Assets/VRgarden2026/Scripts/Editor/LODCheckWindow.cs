@@ -45,9 +45,9 @@ public class LODCheckWindow : EditorWindow
     Row m_ThisModel;   // made in the Scene group, shown first in Level of detail
     List<Section> m_Sections;
     Vector2 m_Scroll;
-    GUIStyle m_Dot, m_Value, m_Title, m_SectionTitle;
+    GUIStyle m_Dot, m_Value, m_Title, m_SectionTitle, m_LegendText;
 
-    [MenuItem("Tools/Performance/Optimiser", false, 1008)]
+    [MenuItem("Tools/Performance/Optimiser", false, -999992)]
     static void Open()
     {
         var w = GetWindow<LODCheckWindow>("Optimiser");
@@ -139,6 +139,7 @@ public class LODCheckWindow : EditorWindow
             Analyse();
         }
 
+        GUILayout.Space(3);   // the legend (fine, check, problem, info) a little lower
         using (new EditorGUILayout.HorizontalScope())
         {
             Legend(Level.Good, "fine");
@@ -180,7 +181,8 @@ public class LODCheckWindow : EditorWindow
         m_Dot.normal.textColor = ColorOf(l);
         GUILayout.Label("●", m_Dot, GUILayout.Width(14));
         m_Dot.normal.textColor = old;
-        GUILayout.Label(text, EditorStyles.miniLabel, GUILayout.ExpandWidth(false));
+        if (m_LegendText == null) m_LegendText = new GUIStyle(EditorStyles.miniLabel) { contentOffset = new Vector2(0, 1) };   // text 1 point lower than its circle
+        GUILayout.Label(text, m_LegendText, GUILayout.ExpandWidth(false));
         GUILayout.Space(6);
     }
 

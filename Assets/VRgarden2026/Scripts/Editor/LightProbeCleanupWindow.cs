@@ -25,7 +25,7 @@ public class LightProbeCleanupWindow : EditorWindow
     Vector2 m_ScrollGroups, m_ScrollRenderers;
     GUIStyle m_Name, m_Info, m_Explain;
 
-    [MenuItem("Tools/Performance/Light Probe Cleanup", false, 1010)]
+    [MenuItem("Tools/Performance/Light Probe Cleanup", false, -999990)]
     static void Open()
     {
         var w = GetWindow<LightProbeCleanupWindow>("Light Probe Cleanup");
