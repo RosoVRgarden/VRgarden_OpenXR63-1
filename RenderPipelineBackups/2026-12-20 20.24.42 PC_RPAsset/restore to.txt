@@ -1,0 +1,2 @@
+PC_RPAsset.asset|Assets/Settings/PC_RPAsset.asset
+PC_Renderer.asset|Assets/Settings/PC_Renderer.asset

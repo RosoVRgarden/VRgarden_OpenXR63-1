@@ -10,15 +10,23 @@
 
 # VRgarden
 Assets/VRgarden Animations/
-Assets/Reallusion/
 Assets/VRgarden Animations.meta
+Assets/Reallusion/
 Assets/_Characters/
 !Assets/_Characters/RigAvatar/
+Assets/Characters/
+!Assets/Characters/RigAvatar/
 Assets/VRgarden2026/AnimationShowroom/
 Assets/VRgarden2026/AnimationShowroom.meta
+ProjectSettings/ProjectSettings.asset
+
+# VRgarden Scripts
+Assets/VRgarden2026/Scripts/Editor/GpuResidentDrawerWindow.cs
+Assets/VRgarden2026/Scripts/Editor/GpuResidentDrawerWindow.cs.meta
+Assets/VRgarden2026/Scripts/Editor/ExportNewVersionWindow.cs
+Assets/VRgarden2026/Scripts/Editor/ExportNewVersionWindow.cs.meta
 Assets/VRgarden2026/Scripts/AnimationShowroom/
 Assets/VRgarden2026/Scripts/AnimationShowroom.meta
-ProjectSettings/ProjectSettings.asset
 
 # MemoryCaptures can get excessive in size.
 /[Mm]emoryCaptures/
