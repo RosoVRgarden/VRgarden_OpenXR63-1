@@ -47,10 +47,10 @@ public class LODCheckWindow : EditorWindow
     Vector2 m_Scroll;
     GUIStyle m_Dot, m_Value, m_Title, m_SectionTitle, m_LegendText;
 
-    [MenuItem("Tools/Performance/FBX Optimiser", false, -999992)]
+    [MenuItem("Tools/Performance/FBX Analyser", false, -999992)]
     static void Open()
     {
-        var w = GetWindow<LODCheckWindow>("FBX Optimiser");
+        var w = GetWindow<LODCheckWindow>("FBX Analyser");
         w.minSize = new Vector2(440, 360);
         w.UseSelection();
     }
@@ -120,7 +120,7 @@ public class LODCheckWindow : EditorWindow
     void OnGUI()
     {
         InitStyles();
-        VRgardenStyles.Banner("FBX Optimiser", "Triangles, LODs and draw costs of a model, for VR.");
+        VRgardenStyles.Banner("FBX Analyser", "Triangles, LODs and draw costs of a model, for VR.");
         using (new EditorGUILayout.HorizontalScope())
         {
             GUILayout.FlexibleSpace();
