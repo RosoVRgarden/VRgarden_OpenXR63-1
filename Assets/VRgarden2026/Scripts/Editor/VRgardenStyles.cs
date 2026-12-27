@@ -78,6 +78,11 @@ public static class VRgardenStyles
         s_BannerNote = new GUIStyle(EditorStyles.wordWrappedMiniLabel) { fontSize = 11, alignment = TextAnchor.MiddleCenter, margin = new RectOffset(4, 4, 4, 0) };   // the line under every tool title: 11 pt
         s_SectionTitle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13, fontStyle = FontStyle.BoldAndItalic, margin = new RectOffset(0, 0, 0, 2) };
         s_FoldTitle = new GUIStyle(EditorStyles.foldout) { fontSize = 13, fontStyle = FontStyle.BoldAndItalic };
+#if UNITY_6000_7_OR_NEWER
+        // Unity 6.7 draws "Bold and Italic" as italic only: use the bold editor font, in italic.
+        s_SectionTitle.font = s_FoldTitle.font = EditorStyles.boldFont;
+        s_SectionTitle.fontStyle = s_FoldTitle.fontStyle = FontStyle.Italic;
+#endif
     }
 
     /// <summary>The tool's name in a framed banner at the top of the window, with an optional line under it.</summary>

@@ -15,7 +15,7 @@ using UnityEngine.SceneManagement;
 public class GpuMemoryEstimatorWindow : EditorWindow
 {
     class Part { public string name, tip; public long bytes; public Color color; }
-    class TexItem { public Texture tex; public long bytes; public string kind; }
+    class TexItem { public Texture tex; public long bytes; public string kind; public string label; public int count = 1; public Object select; }   // label/count/select: several textures shown as one (the skybox)
     class MeshItem { public Mesh mesh; public long bytes; public long tris; public List<GameObject> users = new List<GameObject>(); public bool skinned; }
 
     // The school's VR PCs, smallest memory first.
@@ -40,7 +40,7 @@ public class GpuMemoryEstimatorWindow : EditorWindow
     UniversalRenderPipelineAsset m_Urp;
     long m_ShadowMain, m_ShadowAdd;   // main light shadow map / additional lights atlas (0 = not used)
     Vector2 m_Page;
-    GUIStyle m_Help, m_Right;
+    GUIStyle m_Help, m_Right, m_SelectLow;
 
     [MenuItem("Tools/Performance/GPU Memory Budget Estimator", false, -999988)]
     static void Open()
@@ -117,6 +117,18 @@ public class GpuMemoryEstimatorWindow : EditorWindow
         AddTex(RenderSettings.customReflectionTexture, "Lighting");
 
         foreach (var kv in kinds) m_Textures.Add(new TexItem { tex = kv.Key, kind = kv.Value, bytes = TextureBytes(kv.Key) });
+        // A skybox made of several textures (6-sided) is one line: "Skybox  6 × 2048×2048".
+        if (RenderSettings.skybox != null)
+        {
+            var sky = RenderSettings.skybox.GetTexturePropertyNames().Select(n => RenderSettings.skybox.GetTexture(n)).Where(t => t != null).Distinct().ToList();
+            var items = m_Textures.Where(t => sky.Contains(t.tex)).ToList();
+            if (items.Count > 1)
+            {
+                foreach (var it in items) m_Textures.Remove(it);
+                var big = items.OrderByDescending(t => (long)t.tex.width * t.tex.height).First();
+                m_Textures.Add(new TexItem { tex = big.tex, kind = "Lighting", bytes = items.Sum(t => t.bytes), label = "Skybox", count = items.Count, select = RenderSettings.skybox });
+            }
+        }
         m_Textures.Sort((a, b) => b.bytes.CompareTo(a.bytes));
         m_Meshes.AddRange(meshes.Values.OrderByDescending(m => m.bytes));
 
@@ -184,10 +196,12 @@ public class GpuMemoryEstimatorWindow : EditorWindow
 
     void OnGUI()
     {
-        if (m_Help == null)
+        if (m_Help == null || m_SelectLow == null)   // also after a recompile with the window open
         {
             m_Help = new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(6, 6, 8, 8), wordWrap = true, fontSize = 11 };   // padding
             m_Right = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight };
+            m_SelectLow = new GUIStyle(EditorStyles.miniButton);   // the textures' Select, 1 pt lower
+            m_SelectLow.margin = new RectOffset(m_SelectLow.margin.left, m_SelectLow.margin.right, m_SelectLow.margin.top + 1, Mathf.Max(0, m_SelectLow.margin.bottom - 1));
         }
         VRgardenStyles.Banner("GPU Memory Budget Estimator", "How much graphics card memory the open scene will need in VR, part by part.");
         m_Page = EditorGUILayout.BeginScrollView(m_Page);
@@ -246,9 +260,10 @@ public class GpuMemoryEstimatorWindow : EditorWindow
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.Label(Size(t.bytes), m_Right, GUILayout.Width(62));
-                    GUILayout.Label(new GUIContent(t.tex.name, t.kind), GUILayout.MinWidth(60));
-                    GUILayout.Label(t.tex.width + "×" + t.tex.height + (t.tex is Texture2D t2 ? " " + t2.format : ""), EditorStyles.miniLabel, GUILayout.Width(130));
-                    if (GUILayout.Button(new GUIContent("Select", "Show the texture: lower Max Size in its import settings to make it smaller."), EditorStyles.miniButton, GUILayout.Width(50))) { Selection.activeObject = t.tex; EditorGUIUtility.PingObject(t.tex); }
+                    GUILayout.Label(new GUIContent(t.label ?? t.tex.name, t.label != null ? t.count + " textures of the skybox material (" + t.select.name + ")" : t.kind), GUILayout.MinWidth(60));
+                    GUILayout.Label((t.count > 1 ? t.count + " × " : "") + t.tex.width + "×" + t.tex.height + (t.count == 1 && t.tex is Texture2D t2 ? " " + t2.format : ""), EditorStyles.miniLabel, GUILayout.Width(130));
+                    var pick = t.select != null ? t.select : t.tex;
+                    if (GUILayout.Button(new GUIContent("Select", t.select != null ? "Show the skybox material: lower Max Size of its textures to make it smaller." : "Show the texture: lower Max Size in its import settings to make it smaller."), m_SelectLow, GUILayout.Width(50))) { Selection.activeObject = pick; EditorGUIUtility.PingObject(pick); }
                 }
             if (bigTex.Count > 25) GUILayout.Label("… and " + (bigTex.Count - 25) + " more.", EditorStyles.miniLabel);
         }

@@ -749,6 +749,7 @@ public class SceneStatusEditor : Editor
         }
         if (urp != null && sun.shadows != LightShadows.None)
             s.Add(Level.Info, "Shadow distance", $"{urp.shadowDistance:0} m", "Shadows are only drawn up to this distance from the camera. Smaller = sharper and cheaper.");
+        foreach (var r in s.rows.Skip(1)) r.spaceBefore += 1;   // 1 pt between the lines
         return s;
     }
 
@@ -827,8 +828,8 @@ public class SceneStatusEditor : Editor
             if (hand == InteractorHandedness.Right) handRow.spaceBefore = 3;   // a little apart from the left hand
 
             foreach (var i in mine)
-                s.Add(i.isActiveAndEnabled ? Level.Good : Level.Off, "   " + Kind(i, out _),
-                    LayerNames(i.interactionLayers), null, i);
+                s.Add(i.isActiveAndEnabled ? Level.Good : Level.Off, Kind(i, out _),
+                    LayerText(i.interactionLayers), null, i).raiseLabel = true;   // close to its light, 1 pt higher
         }
 
         foreach (var i in interactors.Where(i => i.handedness == InteractorHandedness.None))
@@ -849,6 +850,15 @@ public class SceneStatusEditor : Editor
         if (IsType(i, "XRGazeInteractor")) { what = "select by looking."; return "Gaze"; }
         what = "";
         return ObjectNames.NicifyVariableName(i.GetType().Name);
+    }
+
+    /// <summary>"Poke layer", "Poke, Climb layers"; empty for Default (not worth showing).</summary>
+    static string LayerText(InteractionLayerMask mask)
+    {
+        string layers = LayerNames(mask);
+        if (layers == "Default") return "";
+        if (layers == "Everything" || layers == "Nothing") return layers + " (layers)";
+        return layers + (layers.Contains(",") ? " layers" : " layer");
     }
 
     static string LayerNames(InteractionLayerMask mask)
@@ -909,9 +919,8 @@ public class SceneStatusEditor : Editor
             var row = s.Add(level, i.name, kind + (on ? "" : " · off") + problem, null, i);
             row.raiseLabel = true;   // close to its light, 1 pt higher
             if (first) { row.spaceBefore = 6; first = false; }   // a gap under Totals
-            string layers = LayerNames(i.interactionLayers);
-            if (layers != "Default")   // the layer only when it is not Default, e.g. "Poke layer"
-                s.Add(on ? Level.Info : Level.Off, "", layers == "Everything" || layers == "Nothing" ? layers + " (layers)" : layers + (layers.Contains(",") ? " layers" : " layer"));
+            string layers = LayerText(i.interactionLayers);
+            if (layers != "") s.Add(on ? Level.Info : Level.Off, "", layers);   // the layer only when it is not Default
         }
         return s;
     }

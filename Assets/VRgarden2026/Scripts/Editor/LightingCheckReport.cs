@@ -324,7 +324,7 @@ public class LightingCheckReport
             bool hugeRange = on && l.type != LightType.Directional && l.range > 50f;
             // One line with the light's name (and the only Select button), then its values.
             var head = s.Add(hugeRange ? Level.Warn : info, l.name,
-                $"{l.type} · {l.lightmapBakeType}" + (on ? "" : " · off") + (hugeRange ? " · very large range" : ""), null, l);
+                (l.type == LightType.Directional ? "" : l.type + " · ") + l.lightmapBakeType + (on ? "" : " · off") + (hugeRange ? " · very large range" : ""), null, l);
             head.swatch = l.color;
             if (s.rows.Count > 1) head.spaceBefore = 6;   // a gap between one light and the next
             // Its values on one line, under the name.
