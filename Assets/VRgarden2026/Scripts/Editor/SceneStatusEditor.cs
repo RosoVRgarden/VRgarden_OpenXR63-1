@@ -32,6 +32,9 @@ public class SceneStatusEditor : Editor
         public Object[] selectMany; // "Select" selects several objects at once
         public bool noDiscard;      // never offer Discard for this line
         public bool boldValue;      // show the value (middle column) in bold
+        public bool noDot;          // no traffic light (the label stays bold)
+        public float spaceBefore;   // extra space above the line, in points
+        public bool raiseLabel;     // label 1 pt higher
     }
 
     class Section
@@ -224,11 +227,16 @@ public class SceneStatusEditor : Editor
     void DrawRow(Row r)
     {
         // Tips are shown on hover only.
+        if (r.spaceBefore > 0) GUILayout.Space(r.spaceBefore);
         using (new EditorGUILayout.HorizontalScope())
         {
             // Detail lines (no label) and plain list items have no dot of their own.
-            if (string.IsNullOrEmpty(r.label) || r.plain) GUILayout.Space(18); else DrawDot(r.level);
-            EditorGUILayout.LabelField(new GUIContent(r.label, r.tip), r.plain ? EditorStyles.label : EditorStyles.boldLabel, GUILayout.Width(150));
+            // noDot lines start at the left edge, where the dot would be (the label is wider, so the values stay aligned).
+            if (r.noDot) { }
+            else if (string.IsNullOrEmpty(r.label) || r.plain) GUILayout.Space(18); else DrawDot(r.level);
+            var labelStyle = r.plain ? EditorStyles.label : EditorStyles.boldLabel;
+            if (r.raiseLabel) labelStyle = new GUIStyle(labelStyle) { contentOffset = new Vector2(0, -1) };
+            EditorGUILayout.LabelField(new GUIContent(r.label, r.tip), labelStyle, GUILayout.Width(r.noDot ? 168 : 150));
             if (r.swatch.HasValue)
             {
                 var rect = GUILayoutUtility.GetRect(16, 14, GUILayout.Width(16), GUILayout.Height(14));
@@ -319,8 +327,6 @@ public class SceneStatusEditor : Editor
         try { list.Add(SunSection(urp)); } catch (Exception e) { list.Add(ErrorSection("Directional light (sun)", e)); }
         try { list.Add(VolumeSection(cam)); } catch (Exception e) { list.Add(ErrorSection("Post-processing volumes", e)); }
         try { list.Add(HandsSection(origin)); } catch (Exception e) { list.Add(ErrorSection("Hands & interaction", e)); }
-        try { list.Add(LightsSection(cam, urp)); } catch (Exception e) { list.Add(ErrorSection("Lights & Forward+", e)); }
-        try { list.Add(LightListSection()); } catch (Exception e) { list.Add(ErrorSection("Lights", e)); }
         try { list.Add(InteractablesSection()); } catch (Exception e) { list.Add(ErrorSection("Scene interactables", e)); }
         try { list.Add(ModelsSection(origin)); } catch (Exception e) { list.Add(ErrorSection("Imported models (FBX)", e)); }
 
@@ -337,7 +343,6 @@ public class SceneStatusEditor : Editor
                 s.title.StartsWith("Directional") ? (sun != null ? (Object)sun : urp) :
                 s.title.StartsWith("Post-processing") ? (volume != null ? (Object)volume : cam) :
                 s.title.StartsWith("Hands") ? (origin != null ? (Object)origin : null) :
-                s.title.StartsWith("Lights") ? urp :
                 null;
             foreach (var r in s.rows)
                 if ((r.level == Level.Warn || r.level == Level.Bad) && r.target == null)
@@ -815,8 +820,11 @@ public class SceneStatusEditor : Editor
             var mine = interactors.Where(i => i.handedness == hand).ToArray();
             string side = hand == InteractorHandedness.Left ? "Left hand" : "Right hand";
             var activeKinds = mine.Where(i => i.isActiveAndEnabled).Select(i => Kind(i, out _)).ToArray();
-            s.Add(activeKinds.Length > 0 ? Level.Good : Level.Bad, side,
-                activeKinds.Length > 0 ? string.Join(" + ", activeKinds) : "No active interactor").boldValue = true;
+            var handRow = s.Add(activeKinds.Length > 0 ? Level.Good : Level.Bad, side,
+                activeKinds.Length > 0 ? string.Join(" + ", activeKinds) : "No active interactor");
+            handRow.boldValue = true;
+            handRow.noDot = true;   // no traffic light: the interactors below have theirs
+            if (hand == InteractorHandedness.Right) handRow.spaceBefore = 3;   // a little apart from the left hand
 
             foreach (var i in mine)
                 s.Add(i.isActiveAndEnabled ? Level.Good : Level.Off, "   " + Kind(i, out _),
@@ -856,84 +864,6 @@ public class SceneStatusEditor : Editor
         return names.Count == 0 ? "Nothing" : string.Join(", ", names);
     }
 
-    // --------------------------------------------------------------- lights
-
-    Section LightsSection(Camera cam, UniversalRenderPipelineAsset urp)
-    {
-        var s = new Section { title = "Lights & Forward+" };
-        var lights = FindAll<Light>();
-        var active = lights.Where(l => l.isActiveAndEnabled).ToArray();
-        var extra = active.Where(l => l.type != LightType.Directional && l.lightmapBakeType != LightmapBakeType.Baked).ToArray();
-        var baked = active.Where(l => l.lightmapBakeType == LightmapBakeType.Baked).ToArray();
-
-        string mode = RenderingPath(cam, urp);
-        int limit = UniversalRenderPipeline.maxVisibleAdditionalLights;
-
-        if (mode == "ForwardPlus")
-            s.Add(Level.Good, "Rendering path", "Forward+", null, urp);
-        else if (mode == "Forward")
-            s.Add(Level.Info, "Rendering path", $"Forward (max {(urp != null ? urp.maxAdditionalLightsCount : 4)} extra lights per object)", null, urp);
-        else
-            s.Add(Level.Info, "Rendering path", mode, null, urp);
-
-        if (urp != null && urp.additionalLightsRenderingMode == LightRenderingMode.Disabled)
-            s.Add(Level.Bad, "Additional lights", "Disabled in the pipeline asset", null, urp);
-
-        int used = extra.Length;
-        Level level = used > limit ? Level.Bad : used > limit * 0.75f ? Level.Warn : Level.Good;
-        s.Add(Level.Info, "Real-time lights", $"{active.Count(l => l.type == LightType.Directional)} directional + {used} extra");
-        s.Add(level, "Remaining", $"{Mathf.Max(0, limit - used)} of {limit}");
-        if (baked.Length > 0)
-            s.Add(Level.Info, "Baked lights", baked.Length.ToString());
-
-        int shadowCasters = extra.Count(l => l.shadows != LightShadows.None);
-        s.Add(shadowCasters > 4 ? Level.Warn : Level.Info, "Extra lights with shadows", shadowCasters.ToString());
-
-        return s;
-    }
-
-    /// <summary>Every light in the scene with its values (separate from the light settings).</summary>
-    Section LightListSection()
-    {
-        var s = new Section { title = "Lights" };
-        var lights = FindAll<Light>();
-        if (lights.Length == 0) { s.Add(Level.Info, "Lights", "None"); return s; }
-        // Active lights first; within them the directional light (sun) first, then the others by name.
-        foreach (var l in lights.OrderByDescending(l => l.isActiveAndEnabled)
-                                .ThenByDescending(l => l.type == LightType.Directional)
-                                .ThenBy(l => l.name))
-        {
-            bool on = l.isActiveAndEnabled;
-            Level info = on ? Level.Info : Level.Off;
-            bool hugeRange = on && l.type != LightType.Directional && l.range > 50f;
-            // One line with the light's name (and the only Select button), then its values.
-            s.Add(hugeRange ? Level.Warn : info, l.name,
-                $"{l.type} · {l.lightmapBakeType}" + (on ? "" : " · off") + (hugeRange ? " · very large range" : ""), null, l, l.color);
-            s.Add(info, "", $"Intensity: {l.intensity:0.##}");
-            if (l.type != LightType.Directional)
-                s.Add(info, "", "Range: " + (l.range >= 1000f ? $"{l.range:N0} m" : $"{l.range:0.#} m"));
-            s.Add(info, "", $"Shadows: {l.shadows}");
-        }
-        return s;
-    }
-
-    static string RenderingPath(Camera cam, UniversalRenderPipelineAsset urp)
-    {
-        if (urp == null) return "Built-in / other pipeline";
-        var so = new SerializedObject(urp);
-        var list = so.FindProperty("m_RendererDataList");
-        int index = so.FindProperty("m_DefaultRendererIndex").intValue;
-        if (cam != null)
-        {
-            var camData = new SerializedObject(cam.GetUniversalAdditionalCameraData());
-            var ri = camData.FindProperty("m_RendererIndex");
-            if (ri != null && ri.intValue >= 0) index = ri.intValue;
-        }
-        if (list == null || index < 0 || index >= list.arraySize) return "Unknown";
-        var data = list.GetArrayElementAtIndex(index).objectReferenceValue as UniversalRendererData;
-        return data != null ? data.renderingMode.ToString() : "Unknown";
-    }
-
     // --------------------------------------------------------- interactables
 
     Section InteractablesSection()
@@ -958,8 +888,9 @@ public class SceneStatusEditor : Editor
         if (teleport > 0) parts.Add($"{teleport} teleport");
         if (other > 0) parts.Add($"{other} other");
         if (sockets.Length > 0) parts.Add($"{sockets.Length} socket{(sockets.Length > 1 ? "s" : "")}");
-        s.Add(Level.Info, "Totals", parts.Count > 0 ? string.Join(" · ", parts) : "None");
+        s.Add(Level.Info, "Totals", parts.Count > 0 ? string.Join(" · ", parts) : "None").noDot = true;   // no traffic light, at the left edge
 
+        bool first = true;
         foreach (var i in all.OrderBy(i => i.name))
         {
             string kind = i is XRGrabInteractable ? "Grabbable"
@@ -975,8 +906,12 @@ public class SceneStatusEditor : Editor
 
             string problem = !hasCollider ? "  (no collider)" : !reachable ? "  (no hand uses its layer)" : "";
             Level level = !on ? Level.Off : problem.Length > 0 ? Level.Bad : Level.Good;
-            s.Add(level, "   " + i.name, kind + (on ? "" : " · off") + problem, null, i);
-            s.Add(on ? Level.Info : Level.Off, "", LayerNames(i.interactionLayers));
+            var row = s.Add(level, i.name, kind + (on ? "" : " · off") + problem, null, i);
+            row.raiseLabel = true;   // close to its light, 1 pt higher
+            if (first) { row.spaceBefore = 6; first = false; }   // a gap under Totals
+            string layers = LayerNames(i.interactionLayers);
+            if (layers != "Default")   // the layer only when it is not Default, e.g. "Poke layer"
+                s.Add(on ? Level.Info : Level.Off, "", layers == "Everything" || layers == "Nothing" ? layers + " (layers)" : layers + (layers.Contains(",") ? " layers" : " layer"));
         }
         return s;
     }

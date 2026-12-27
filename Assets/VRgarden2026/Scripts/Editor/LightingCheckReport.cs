@@ -30,6 +30,10 @@ public class LightingCheckReport
         public Object[] targets;
         public string button;
         public System.Action action;
+        public Color? swatch;   // a small colour square before the value (the light's colour)
+        public bool normalGap;  // a follow-on line with the normal gap above it (not pulled up)
+        public bool underLabel; // a follow-on line that starts under the label (no label column)
+        public float spaceBefore; // extra space above the line, in points
     }
 
     class Section
@@ -163,7 +167,8 @@ public class LightingCheckReport
     void DrawRow(Row r)
     {
         // Follow-on lines (no label) sit closer to the line they continue.
-        if (string.IsNullOrEmpty(r.label)) GUILayout.Space(-5);
+        if (string.IsNullOrEmpty(r.label) && !r.normalGap) GUILayout.Space(-5);
+        if (r.spaceBefore > 0) GUILayout.Space(r.spaceBefore);
         using (new EditorGUILayout.HorizontalScope())
         {
             // Follow-on lines (no label, e.g. "0 mixed" under Modes) have no dot of their own.
@@ -176,7 +181,13 @@ public class LightingCheckReport
                 m_Dot.normal.textColor = old;
             }
 
-            GUILayout.Label(new GUIContent(r.label, r.tip), GUILayout.Width(170));
+            if (!r.underLabel) GUILayout.Label(new GUIContent(r.label, r.tip), GUILayout.Width(170));
+            if (r.swatch.HasValue)
+            {
+                var rect = GUILayoutUtility.GetRect(16, 14, GUILayout.Width(16), GUILayout.Height(14));
+                rect.y += 2;
+                EditorGUI.DrawRect(rect, r.swatch.Value);
+            }
             GUILayout.Label(new GUIContent(r.value, r.tip), m_Value);
 
             var valid = r.targets == null ? null : r.targets.Where(t => t != null).ToArray();
@@ -247,6 +258,101 @@ public class LightingCheckReport
         m_Sections.Add(LightsSection(hasSettings, ls, lights, bakedLights));
         m_Sections.Add(ObjectsSection(bakedGI, contributors, lightmapped));
         m_Sections.Add(ProbesSection(hasSettings ? ls : null, renderers, contributors, dynamicRenderers));
+        // Moved from Scene Status, at the bottom:
+        try { m_Sections.Add(ForwardPlusSection()); } catch (Exception e) { m_Sections.Add(ErrorSection("Lights & Forward+", e)); }
+        try { m_Sections.Add(AllLightsSection()); } catch (Exception e) { m_Sections.Add(ErrorSection("All lights", e)); }
+    }
+
+    static Section ErrorSection(string title, Exception e)
+    {
+        var s = new Section { title = title };
+        s.Add(Level.Info, "Could not read", e.Message, "This part of the report hit an unexpected setup. The scene itself is not affected.");
+        return s;
+    }
+
+    // ------------------------------------------------- lights & Forward+ (from Scene Status)
+
+    Section ForwardPlusSection()
+    {
+        var s = new Section { title = "Lights & Forward+" };
+        var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        var cams = FindAll<Camera>();
+        Camera cam = cams.FirstOrDefault(c => c.CompareTag("MainCamera") && c.targetTexture == null) ?? cams.FirstOrDefault();
+        var active = FindAll<Light>().Where(l => l.isActiveAndEnabled).ToArray();
+        var extra = active.Where(l => l.type != LightType.Directional && l.lightmapBakeType != LightmapBakeType.Baked).ToArray();
+        var baked = active.Where(l => l.lightmapBakeType == LightmapBakeType.Baked).ToArray();
+
+        string mode = RenderingPath(cam, urp);
+        int limit = UniversalRenderPipeline.maxVisibleAdditionalLights;
+
+        if (mode == "ForwardPlus")
+            s.Add(Level.Good, "Rendering path", "Forward+", null, urp);
+        else if (mode == "Forward")
+            s.Add(Level.Info, "Rendering path", $"Forward (max {(urp != null ? urp.maxAdditionalLightsCount : 4)} extra lights per object)", null, urp);
+        else
+            s.Add(Level.Info, "Rendering path", mode, null, urp);
+
+        if (urp != null && urp.additionalLightsRenderingMode == LightRenderingMode.Disabled)
+            s.Add(Level.Bad, "Additional lights", "Disabled in the pipeline asset", null, urp);
+
+        int used = extra.Length;
+        Level level = used > limit ? Level.Bad : used > limit * 0.75f ? Level.Warn : Level.Good;
+        s.Add(Level.Info, "Real-time lights", $"{active.Count(l => l.type == LightType.Directional)} directional + {used} extra");
+        s.Add(level, "Remaining", $"{Mathf.Max(0, limit - used)} of {limit}");
+        if (baked.Length > 0)
+            s.Add(Level.Info, "Baked lights", baked.Length.ToString());
+
+        int shadowCasters = extra.Count(l => l.shadows != LightShadows.None);
+        s.Add(shadowCasters > 4 ? Level.Warn : Level.Info, "Extra lights with shadows", shadowCasters.ToString());
+        return s;
+    }
+
+    /// <summary>Every light in the scene (also the inactive ones) with its values.</summary>
+    Section AllLightsSection()
+    {
+        var s = new Section { title = "All lights" };
+        var lights = Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Where(l => l.gameObject.scene.IsValid() && !EditorUtility.IsPersistent(l)).ToArray();
+        if (lights.Length == 0) { s.Add(Level.Info, "Lights", "None"); return s; }
+        // Active lights first; within them the directional light (sun) first, then the others by name.
+        foreach (var l in lights.OrderByDescending(l => l.isActiveAndEnabled)
+                                .ThenByDescending(l => l.type == LightType.Directional)
+                                .ThenBy(l => l.name))
+        {
+            bool on = l.isActiveAndEnabled;
+            Level info = on ? Level.Info : Level.Off;
+            bool hugeRange = on && l.type != LightType.Directional && l.range > 50f;
+            // One line with the light's name (and the only Select button), then its values.
+            var head = s.Add(hugeRange ? Level.Warn : info, l.name,
+                $"{l.type} · {l.lightmapBakeType}" + (on ? "" : " · off") + (hugeRange ? " · very large range" : ""), null, l);
+            head.swatch = l.color;
+            if (s.rows.Count > 1) head.spaceBefore = 6;   // a gap between one light and the next
+            // Its values on one line, under the name.
+            string values = $"Intensity: {l.intensity:0.##}"
+                + (l.type != LightType.Directional ? " · Range: " + (l.range >= 1000f ? $"{l.range:N0} m" : $"{l.range:0.#} m") : "")
+                + $" · Shadows: {l.shadows}";
+            var line = s.Add(info, "", values);
+            line.normalGap = true;
+            line.underLabel = true;
+        }
+        return s;
+    }
+
+    static string RenderingPath(Camera cam, UniversalRenderPipelineAsset urp)
+    {
+        if (urp == null) return "Built-in / other pipeline";
+        var so = new SerializedObject(urp);
+        var list = so.FindProperty("m_RendererDataList");
+        int index = so.FindProperty("m_DefaultRendererIndex").intValue;
+        if (cam != null)
+        {
+            var camData = new SerializedObject(cam.GetUniversalAdditionalCameraData());
+            var ri = camData.FindProperty("m_RendererIndex");
+            if (ri != null && ri.intValue >= 0) index = ri.intValue;
+        }
+        if (list == null || index < 0 || index >= list.arraySize) return "Unknown";
+        var data = list.GetArrayElementAtIndex(index).objectReferenceValue as UniversalRendererData;
+        return data != null ? data.renderingMode.ToString() : "Unknown";
     }
 
     // 0. VR safe: the project's settings against the recommendations of the VRgarden wiki page "Light Settings" (PCVR values).
@@ -584,6 +690,7 @@ public class LightingCheckReport
                 s.Add(Level.Bad, "URP Mixed Lighting", "Off in " + urp.name,
                     "Mixed lights need Mixed Lighting ticked in the URP asset (Lighting section). (Unity guide ch. 1)", urp);
         }
+        foreach (var r in s.rows.Skip(1)) r.spaceBefore += 2;   // 2 pt between the lines
         return s;
     }
 
@@ -689,6 +796,7 @@ public class LightingCheckReport
             s.Add(Level.Info, "Custom shaders", Plural(custom.Length, "object"),
                 "If these objects stay unlit after baking, test with URP/Lit: the custom shader may not support lightmaps (LIGHTMAP_ON). (Unity guide ch. 1)",
                 GameObjects(custom));
+        foreach (var r in s.rows.Skip(1)) r.spaceBefore += 2;   // 2 pt between the lines
         return s;
     }
 
