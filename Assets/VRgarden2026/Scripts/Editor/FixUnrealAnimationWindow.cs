@@ -38,6 +38,8 @@ public class FixUnrealAnimationWindow : EditorWindow
     Dictionary<string, HumanDescription> m_UndoPose = new Dictionary<string, HumanDescription>();
     Vector2 m_Scroll;
     string m_Report;
+    GameObject m_Character;   // Mouth stays open: the character to fix
+    string m_MouthReport;
 
     [MenuItem("Tools/Advanced/Fix Animations", false, -999984)]
     static void OpenWindow() => Open(Selection.objects.Where(o =>
@@ -117,6 +119,8 @@ public class FixUnrealAnimationWindow : EditorWindow
             "On other characters the knees then bend backwards and the feet cross. Ticked: the legs are set straight and the arms out to the sides before the clip is converted."), m_StandingPose);
         VRgardenStyles.EndSection();
 
+        MouthSection();
+
         VRgardenStyles.BeginSection("Files to fix", "● needs fixing · ✔ already Humanoid · – not an Unreal or Mixamo file. Untick a file to leave it out.", GUILayout.ExpandHeight(true));
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll, GUILayout.ExpandHeight(true));
         if (m_Items.Count == 0) EditorGUILayout.HelpBox("Choose a folder and press Scan folder, or select FBX files and press Use selected files.", MessageType.Info);
@@ -148,6 +152,87 @@ public class FixUnrealAnimationWindow : EditorWindow
         }
         if (!string.IsNullOrEmpty(m_Report)) EditorGUILayout.HelpBox(m_Report, MessageType.None);
         VRgardenStyles.EndSection();
+    }
+
+    // ------------------------------------------------------------------ mouth stays open
+
+    void MouthSection()
+    {
+        VRgardenStyles.BeginSection("Mouth stays open", "Clips without jaw movement (Mixamo, many Unreal clips) leave the mouth of a character with a jaw bone hanging open. This frees the jaw from the animations and puts it back in the model's own closed position.");
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            m_Character = (GameObject)EditorGUILayout.ObjectField(new GUIContent("Character", "The character in the scene (or its prefab) whose mouth stays open when it is animated."), m_Character, typeof(GameObject), true);
+            using (new EditorGUI.DisabledScope(m_Character == null))
+                if (GUILayout.Button(new GUIContent("Close mouth", "Removes the Jaw from the character's Humanoid avatar (the clips no longer move it), then sets the jaw back to the model's own position, in the scene and in its prefab."), GUILayout.Width(95)))
+                    m_MouthReport = CloseMouth(m_Character);
+        }
+        if (!string.IsNullOrEmpty(m_MouthReport)) { GUILayout.Space(2); GUILayout.Label(m_MouthReport, EditorStyles.wordWrappedMiniLabel); }
+        VRgardenStyles.EndSection();
+    }
+
+    /// <summary>Unmaps the Jaw from the avatar's model file and puts the jaw bone back in the model's rest pose (scene object and prefab).</summary>
+    static string CloseMouth(GameObject go)
+    {
+        var animator = go.GetComponentInChildren<Animator>(true) ?? go.GetComponentInParent<Animator>();
+        if (animator == null || animator.avatar == null) return "'" + go.name + "' has no Animator with an avatar.";
+        string modelPath = AssetDatabase.GetAssetPath(animator.avatar);
+        var imp = AssetImporter.GetAtPath(modelPath) as ModelImporter;
+        if (imp == null) return "The avatar of '" + go.name + "' does not come from a model file, so it can't be changed here.";
+
+        // 1. The clips no longer move the jaw: remove it from the Humanoid mapping.
+        var hd = imp.humanDescription;
+        string jawName = hd.human.Where(h => h.humanName == "Jaw").Select(h => h.boneName).FirstOrDefault();
+        bool unmapped = !string.IsNullOrEmpty(jawName);
+        if (unmapped)
+        {
+            hd.human = hd.human.Where(h => h.humanName != "Jaw").ToArray();
+            imp.humanDescription = hd;
+            imp.SaveAndReimport();
+        }
+
+        // 2. The jaw's own position in the model (the pose the face was made in, mouth closed).
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+        var bones = model != null ? model.GetComponentsInChildren<Transform>(true) : new Transform[0];
+        var rest = bones.FirstOrDefault(t => t.name == jawName) ?? bones.FirstOrDefault(t => t.name.ToLowerInvariant().Contains("jaw"));
+        if (rest == null) return unmapped ? "Jaw removed from the avatar, but no jaw bone was found in " + System.IO.Path.GetFileName(modelPath) + "." : "No jaw bone found: the open mouth comes from something else (e.g. a blendshape).";
+
+        int fixedCount = 0;
+        string assetPath = AssetDatabase.GetAssetPath(go);
+        if (string.IsNullOrEmpty(assetPath))   // an object in the scene
+        {
+            var jaw = animator.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == rest.name);
+            if (jaw != null)
+            {
+                Undo.RecordObject(jaw, "Close mouth");
+                jaw.localRotation = rest.localRotation;
+                jaw.localPosition = rest.localPosition;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(jaw);
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(jaw.gameObject.scene);
+                fixedCount++;
+            }
+            string prefab = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(animator.gameObject);
+            if (!string.IsNullOrEmpty(prefab) && prefab != modelPath && FixPrefabJaw(prefab, rest)) fixedCount++;
+            animator.Rebind();
+        }
+        else if (assetPath != modelPath && FixPrefabJaw(assetPath, rest)) fixedCount++;
+
+        return (unmapped ? "Jaw removed from the avatar of " + System.IO.Path.GetFileName(modelPath) + "; " : "The jaw was already free; ")
+            + "jaw set back to the model's closed position" + (fixedCount > 1 ? " (scene and prefab)" : "") + ". Save the scene to keep it.";
+    }
+
+    static bool FixPrefabJaw(string path, Transform rest)
+    {
+        var root = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            var jaw = root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == rest.name);
+            if (jaw == null || (jaw.localRotation == rest.localRotation && jaw.localPosition == rest.localPosition)) return false;
+            jaw.localRotation = rest.localRotation;
+            jaw.localPosition = rest.localPosition;
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            return true;
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
     }
 
     // ------------------------------------------------------------------ find files
