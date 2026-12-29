@@ -34,11 +34,13 @@ public class LightingCheckReport
         public bool normalGap;  // a follow-on line with the normal gap above it (not pulled up)
         public bool underLabel; // a follow-on line that starts under the label (no label column)
         public float spaceBefore; // extra space above the line, in points
+        public bool rightValue;   // the label takes the line; the colour square and the value sit on the right, next to Select
     }
 
     class Section
     {
         public string title;
+        public string note;   // an information box under the rows
         public readonly List<Row> rows = new List<Row>();
 
         public Row Add(Level level, string label, string value, string tip = null, params Object[] targets)
@@ -50,6 +52,8 @@ public class LightingCheckReport
     }
 
     List<Section> m_Sections;
+    float m_RightWidth;   // width of the right-hand values in the section being drawn
+    GUIStyle m_Note;
     Vector2 m_Scroll;
     bool m_NeedsRefresh = true;
     GUIStyle m_Dot, m_Value, m_Title, m_SectionTitle;
@@ -150,7 +154,18 @@ public class LightingCheckReport
         int warnings = s.rows.Count(r => r.level == Level.Warn || r.level == Level.Bad);
         string title = s.title + (warnings > 0 ? $"   ({warnings} to check)" : "");
         if (VRgardenStyles.BeginFoldSection("LightingCheck.Fold." + s.title, title))
+        {
+            // Values shown on the right all get the width of the longest, so their colour squares line up.
+            m_RightWidth = 0;
+            foreach (var r in s.rows) if (r.rightValue) m_RightWidth = Mathf.Max(m_RightWidth, EditorStyles.label.CalcSize(new GUIContent(r.value)).x);
             foreach (var r in s.rows) DrawRow(r);
+            if (!string.IsNullOrEmpty(s.note))
+            {
+                if (m_Note == null) m_Note = new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(6, 6, 8, 8), wordWrap = true, fontSize = 11 };   // padding
+                GUILayout.Space(6);
+                GUILayout.Label(new GUIContent(s.note, EditorGUIUtility.IconContent("console.infoicon").image), m_Note);
+            }
+        }
         VRgardenStyles.EndSection();
     }
 
@@ -181,14 +196,20 @@ public class LightingCheckReport
                 m_Dot.normal.textColor = old;
             }
 
-            if (!r.underLabel) GUILayout.Label(new GUIContent(r.label, r.tip), GUILayout.Width(170));
+            if (r.rightValue)
+            {
+                GUILayout.Label(new GUIContent(r.label, r.tip), GUILayout.MinWidth(60));
+                GUILayout.FlexibleSpace();
+            }
+            else if (!r.underLabel) GUILayout.Label(new GUIContent(r.label, r.tip), GUILayout.Width(170));
             if (r.swatch.HasValue)
             {
                 var rect = GUILayoutUtility.GetRect(16, 14, GUILayout.Width(16), GUILayout.Height(14));
                 rect.y += 2;
                 EditorGUI.DrawRect(rect, r.swatch.Value);
             }
-            GUILayout.Label(new GUIContent(r.value, r.tip), m_Value);
+            if (r.rightValue) GUILayout.Label(new GUIContent(r.value, r.tip), EditorStyles.label, GUILayout.Width(m_RightWidth));
+            else GUILayout.Label(new GUIContent(r.value, r.tip), m_Value);
 
             var valid = r.targets == null ? null : r.targets.Where(t => t != null).ToArray();
             if (r.action != null)
@@ -322,19 +343,19 @@ public class LightingCheckReport
             bool on = l.isActiveAndEnabled;
             Level info = on ? Level.Info : Level.Off;
             bool hugeRange = on && l.type != LightType.Directional && l.range > 50f;
-            // One line with the light's name (and the only Select button), then its values.
-            var head = s.Add(hugeRange ? Level.Warn : info, l.name,
-                (l.type == LightType.Directional ? "" : l.type + " · ") + l.lightmapBakeType + (on ? "" : " · off") + (hugeRange ? " · very large range" : ""), null, l);
-            head.swatch = l.color;
-            if (s.rows.Count > 1) head.spaceBefore = 6;   // a gap between one light and the next
-            // Its values on one line, under the name.
-            string values = $"Intensity: {l.intensity:0.##}"
-                + (l.type != LightType.Directional ? " · Range: " + (l.range >= 1000f ? $"{l.range:N0} m" : $"{l.range:0.#} m") : "")
-                + $" · Shadows: {l.shadows}";
-            var line = s.Add(info, "", values);
-            line.normalGap = true;
-            line.underLabel = true;
+            // One line: "Spot: (I) 34.8 / (R) 6 m / (S) Soft" (the directional light keeps its name), then the colour, the mode and Select on the right.
+            string values = (l.type == LightType.Directional ? l.name : l.type.ToString()) + ": " + $"(I) {l.intensity:0.##}"
+                + (l.type != LightType.Directional ? " / (R) " + (l.range >= 1000f ? $"{l.range:N0} m" : $"{l.range:0.#} m") : "")
+                + $" / (S) {l.shadows}";
+            var row = s.Add(hugeRange ? Level.Warn : info, values,
+                l.lightmapBakeType + (on ? "" : " · off") + (hugeRange ? " · very large range" : ""),
+                l.name + (hugeRange ? ": the range is over 50 m, so the light reaches far more objects than it needs to, which costs performance." : ""), l);
+            row.swatch = l.color;
+            row.rightValue = true;
+            if (s.rows.Count > 1) row.spaceBefore = 2;
         }
+        // What the letters mean, in an information box at the bottom.
+        s.note = "(I)ntensity: how bright the light is.\n(R)ange: how far a spot or point light reaches.\n(S)hadows: None, Hard or Soft.";
         return s;
     }
 
