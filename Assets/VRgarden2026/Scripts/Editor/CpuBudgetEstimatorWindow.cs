@@ -339,8 +339,8 @@ public class CpuBudgetEstimatorWindow : EditorWindow
             : (m_Grd ? "Turn it off: the GPU Resident Drawer skips objects that are statically batched (Project Settings › Player)." : "Turn it on (Project Settings › Player) and mark the objects that never move as Static: fewer draw calls."), () => SettingsService.OpenProjectSettings("Project/Player"), sbGood ? k_Green : k_Orange);
         SettingRow("GPU Resident Drawer: " + (m_Grd ? "on" : "off"), m_Grd ? "Good: the graphics card draws many copies of the same mesh at once." : "Could be better: it helps scenes with many copies of the same mesh (trees, chairs). Turn it on with the GPU Resident Drawer Helper below.", null, m_Grd ? k_Green : k_Orange);
         GUILayout.Space(3);
-        if (GUILayout.Button(new GUIContent("GPU Resident Drawer Helper", "Open Tools › Advanced › GPU Resident Drawer Helper to turn it on or off safely (with a backup of the Render Pipeline Asset)."), GUILayout.Width(185)))
-            EditorApplication.ExecuteMenuItem("Tools/Advanced/GPU Resident Drawer Helper");
+        if (GUILayout.Button(new GUIContent("GPU Resident Drawer Helper", "Open Tools › Performance › GPU Resident Drawer Helper to turn it on or off safely (with a backup of the Render Pipeline Asset)."), GUILayout.Width(185)))
+            EditorApplication.ExecuteMenuItem("Tools/Performance/GPU Resident Drawer Helper");
         if (m_ManyMats.Count > 0)
         {
             m_ShowMats = EditorGUILayout.Foldout(m_ShowMats, "Objects with 4 materials or more (" + m_ManyMats.Count + ")", true);
@@ -395,8 +395,8 @@ public class CpuBudgetEstimatorWindow : EditorWindow
             if (m_ShowCols) List(m_BigMeshCols, 15, "Select the object.");
         }
         GUILayout.Space(3);
-        if (GUILayout.Button(new GUIContent("Collider Cleanup", "Open Tools › Performance › Collider Cleanup to remove or replace Mesh Colliders."), GUILayout.Width(130)))
-            EditorApplication.ExecuteMenuItem("Tools/Performance/Collider Cleanup");
+        if (GUILayout.Button(new GUIContent("Collider Cleanup", "Open Tools › Optimise › Collider Cleanup to remove or replace Mesh Colliders."), GUILayout.Width(130)))
+            EditorApplication.ExecuteMenuItem("Tools/Optimise/Collider Cleanup");
         VRgardenStyles.EndSection();
 
         // ---- 8. Other

@@ -53,7 +53,7 @@ public class UVEditorWindow : EditorWindow
     string m_Message;
     GUIStyle m_Help;
 
-    [MenuItem("Tools/Material/UV Editor", false, -999992)]
+    [MenuItem("Tools/Material/UV Editor", false, -999991)]
     static void Open()
     {
         var w = GetWindow<UVEditorWindow>("UV Editor");

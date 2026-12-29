@@ -93,7 +93,7 @@ LightmapSettings:
     m_ExportTrainingData: 0
     m_TrainingDataDestination: TrainingData
     m_LightProbeSampleCountMultiplier: 4
-  m_LightingDataAsset: {fileID: 112000000, guid: b7cd50cbcd8f84209af9f68b44ea2780, type: 2}
+  m_LightingDataAsset: {fileID: 112000000, guid: 23223393778f345028c8612ec5f24866, type: 2}
   m_LightingSettings: {fileID: 4890085278179872738, guid: dc54a1f544df0494c81d99336fe32895, type: 2}
 --- !u!196 &4
 NavMeshSettings:
@@ -9225,7 +9225,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 1
+  m_StaticEditorFlags: 65
   m_IsActive: 1
 --- !u!1001 &3074890890499616497
 PrefabInstance:
@@ -11093,6 +11093,14 @@ PrefabInstance:
     - target: {fileID: 1406138854510714256, guid: ef9f411e8216240b3a7479cf5fee4696, type: 3}
       propertyPath: m_CullingMode
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1437341535500708048, guid: ef9f411e8216240b3a7479cf5fee4696, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 65
+      objectReference: {fileID: 0}
+    - target: {fileID: 8853767211958022466, guid: ef9f411e8216240b3a7479cf5fee4696, type: 3}
+      propertyPath: m_ReceiveGI
+      value: 2
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

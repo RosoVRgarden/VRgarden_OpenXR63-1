@@ -4,7 +4,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Tools › Advanced › Fix Animations.
+/// Tools › Animation › Fix Animations.
 /// Animation FBX files made for an Unreal skeleton (pelvis, spine_01, thigh_l …) or downloaded from Mixamo
 /// (mixamorig:Hips …) are imported as Generic, so they only play on a character with exactly the same bones. This re-imports them as Humanoid
 /// (avatar created from the file), so Unity retargets them onto any Humanoid character, e.g. a UE5 clip
@@ -41,7 +41,7 @@ public class FixUnrealAnimationWindow : EditorWindow
     GameObject m_Character;   // Mouth stays open: the character to fix
     string m_MouthReport;
 
-    [MenuItem("Tools/Advanced/Fix Animations", false, -999984)]
+    [MenuItem("Tools/Animation/Fix Animations", false, -999995)]
     static void OpenWindow() => Open(Selection.objects.Where(o =>
     {
         // Models or folders selected in the Project window are loaded straight away.

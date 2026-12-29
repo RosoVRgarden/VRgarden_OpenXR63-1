@@ -97,6 +97,15 @@ public class SceneStatusEditor : Editor
 
         foreach (var s in m_Sections)
             DrawSection(s);
+
+        GUILayout.Space(6);
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            if (GUILayout.Button(new GUIContent("Collider Cleanup", "Open Tools › Optimise › Collider Cleanup: add, remove or replace the colliders of the models."), GUILayout.Width(130)))
+                EditorApplication.ExecuteMenuItem("Tools/Optimise/Collider Cleanup");
+            if (GUILayout.Button(new GUIContent("FBX Analyser", "Open Tools › Optimise › FBX Analyser: find the heaviest models (triangles, LODs, batches)."), GUILayout.Width(130)))
+                EditorApplication.ExecuteMenuItem("Tools/Optimise/FBX Analyser");
+        }
     }
 
     void Refresh()
@@ -328,7 +337,7 @@ public class SceneStatusEditor : Editor
         try { list.Add(VolumeSection(cam)); } catch (Exception e) { list.Add(ErrorSection("Post-processing volumes", e)); }
         try { list.Add(HandsSection(origin)); } catch (Exception e) { list.Add(ErrorSection("Hands & interaction", e)); }
         try { list.Add(InteractablesSection()); } catch (Exception e) { list.Add(ErrorSection("Scene interactables", e)); }
-        try { list.Add(ModelsSection(origin)); } catch (Exception e) { list.Add(ErrorSection("Imported models (FBX)", e)); }
+        // Models without a collider are no longer checked (Collider Cleanup button at the bottom).
 
         // Every issue gets a Select button in "Things to check": fall back to the most useful object per section.
         var sun = FindAll<Light>().Where(l => l.type == LightType.Directional && l.isActiveAndEnabled).OrderByDescending(l => l.intensity).FirstOrDefault();
@@ -970,8 +979,7 @@ public class SceneStatusEditor : Editor
         // line, but the problem is still there, so it still counts here).
         var summary = s.Add(missing.Count > 0 ? Level.Warn : Level.Good, "Models in scene",
             missing.Count > 0 ? missing.Count + " no collider" : "All have a collider");
-        foreach (var r in missing)
-            s.Add(Level.Warn, r.name, "No collider", null, r);
+        // One line only (no list of the models): its Select picks all of them.
         // (summary value and colour are set above)
         summary.noDiscard = true;
         summary.selectMany = missing.Cast<Object>().ToArray();

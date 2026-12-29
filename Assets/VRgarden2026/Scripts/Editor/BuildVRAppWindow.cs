@@ -45,7 +45,7 @@ public class BuildVRAppWindow : EditorWindow
 
     static bool OnMac => Application.platform == RuntimePlatform.OSXEditor;
 
-    [MenuItem("Tools/Utils/Build VR App", false, -999992)]
+    [MenuItem("Tools/Utils/Build VR App", false, -999976)]
     static void Open()
     {
         var w = GetWindow<BuildVRAppWindow>("Build VR App");

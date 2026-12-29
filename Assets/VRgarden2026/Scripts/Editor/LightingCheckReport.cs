@@ -30,6 +30,7 @@ public class LightingCheckReport
         public Object[] targets;
         public string button;
         public System.Action action;
+        public System.Action select;   // a Select button that opens a settings page (no object to select)
         public Color? swatch;   // a small colour square before the value (the light's colour)
         public bool normalGap;  // a follow-on line with the normal gap above it (not pulled up)
         public bool underLabel; // a follow-on line that starts under the label (no label column)
@@ -134,17 +135,69 @@ public class LightingCheckReport
             GUILayout.FlexibleSpace();
         }
 
-        int bad = m_Sections.Sum(s => s.rows.Count(r => r.level == Level.Bad));
-        int warn = m_Sections.Sum(s => s.rows.Count(r => r.level == Level.Warn));
-        EditorGUILayout.LabelField(bad + warn == 0 ? "No issues found" : $"{bad} problem{(bad == 1 ? "" : "s")} · {warn} to check",
-            EditorStyles.miniLabel);
+        EditorGUILayout.Space(4);
+        DrawIssues();
         VRgardenStyles.EndSection();
 
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         foreach (var s in m_Sections)
             DrawSection(s);
+        GUILayout.Space(6);
+        if (GUILayout.Button(new GUIContent("Lightmap Model Check", "Open Tools › Optimise › Lightmap Model Check: check the models' lightmap UVs, scale and materials before baking."), GUILayout.Width(160)))
+            EditorApplication.ExecuteMenuItem("Tools/Optimise/Lightmap Model Check");
         EditorGUILayout.Space(8);
         EditorGUILayout.EndScrollView();
+    }
+
+    /// <summary>A small box listing every line to check (orange) or problem (red), problems first, as in Scene Status.</summary>
+    void DrawIssues()
+    {
+        var issues = new List<(Section s, Row r)>();
+        foreach (var sec in m_Sections)
+            foreach (var r in sec.rows)
+                if (r.level == Level.Warn || r.level == Level.Bad) issues.Add((sec, r));
+
+        using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+        {
+            if (issues.Count == 0)
+            {
+                using (new EditorGUILayout.HorizontalScope()) { Dot(Level.Good, null); GUILayout.Label("No issues found.", m_Value); }
+                return;
+            }
+            int bad = issues.Count(i => i.r.level == Level.Bad);
+            EditorGUILayout.LabelField($"Things to check: {issues.Count}" + (bad > 0 ? $" ({bad} likely problem{(bad > 1 ? "s" : "")})" : ""), EditorStyles.boldLabel);
+            foreach (var (sec, r) in issues.OrderByDescending(i => i.r.level == Level.Bad))
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    Dot(r.level, r.tip);
+                    string label = string.IsNullOrEmpty(r.label) ? sec.title : r.label.Trim();
+                    EditorGUILayout.LabelField(new GUIContent(label, r.tip + (string.IsNullOrEmpty(r.tip) ? "" : "\n") + "Section: " + sec.title), EditorStyles.boldLabel, GUILayout.Width(150));
+                    EditorGUILayout.LabelField(new GUIContent(r.value.Trim(), r.tip), m_Value);
+                    var valid = r.targets == null ? null : r.targets.Where(t => t != null).ToArray();
+                    if (r.select != null)
+                    {
+                        if (GUILayout.Button(new GUIContent("Select", r.tip), EditorStyles.miniButton, GUILayout.Width(50))) r.select();
+                    }
+                    else if (valid != null && valid.Length > 0)
+                    {
+                        if (GUILayout.Button(new GUIContent("Select", valid.Length > 1 ? $"Select all {valid.Length}" : null), EditorStyles.miniButton, GUILayout.Width(50)))
+                        {
+                            Selection.objects = valid;
+                            EditorGUIUtility.PingObject(valid[0]);
+                            if (valid[0] is GameObject || valid[0] is Component) SceneView.FrameLastActiveSceneView();
+                        }
+                    }
+                    else GUILayout.Space(54);
+                }
+        }
+    }
+
+    void Dot(Level l, string tip)
+    {
+        var old = m_Dot.normal.textColor;
+        m_Dot.normal.textColor = ColorOf(l);
+        GUILayout.Label(new GUIContent("●", tip), m_Dot, GUILayout.Width(14));
+        m_Dot.normal.textColor = old;
     }
 
     // Same look as Scene Status: a bold foldout header (click to hide/show) and the rows in a highlighted box.
@@ -836,9 +889,7 @@ public class LightingCheckReport
             s.Add(Level.Good, "Light probes", apvs.Length > 0 ? Plural(apvs.Length, "probe volume") : Plural(probeCount, "probe") + " in " + Plural(groups.Length, "group"),
                 "Place probes densely where light changes (doorways, shadows) and where the player and moving objects go. (Unity guide ch. 2)",
                 groups.Length > 0 ? GameObjects(groups) : apvs.Select(a => (Object)((Component)a).gameObject).ToArray());
-        else if (needProbes > 0)
-            s.Add(Level.Warn, "Light probes", "None",
-                $"{Plural(needProbes, "object")} (moving objects, small props, hands) get no baked light without light probes. Add a Light Probe Group covering the areas where they are. (Unity guide ch. 2)");
+        // No light probes: no longer reported (not every scene needs a Light Probe Group).
 
         var probesOff = dynamicRenderers.Where(r => r.lightProbeUsage == LightProbeUsage.Off && r.gameObject.layer != LayerMask.NameToLayer("UI")).ToArray();
         if (hasProbes && probesOff.Length > 0)

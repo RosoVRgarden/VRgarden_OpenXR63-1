@@ -42,7 +42,7 @@ public class GpuMemoryEstimatorWindow : EditorWindow
     Vector2 m_Page;
     GUIStyle m_Help, m_Right, m_SelectLow;
 
-    [MenuItem("Tools/Performance/GPU Memory Budget Estimator", false, -999988)]
+    [MenuItem("Tools/Performance/GPU Memory Budget Estimator", false, -999986)]
     static void Open()
     {
         var w = GetWindow<GpuMemoryEstimatorWindow>("GPU Memory Budget Estimator");
@@ -309,6 +309,14 @@ public class GpuMemoryEstimatorWindow : EditorWindow
         foreach (var l in m_TargetLines) GUILayout.Label("• " + l, EditorStyles.wordWrappedLabel);
         VRgardenStyles.EndSection();
 
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            if (GUILayout.Button(new GUIContent("GPU Resident Drawer Helper", "Open Tools › Performance › GPU Resident Drawer Helper: let the graphics card draw many copies of the same objects at once."), GUILayout.Width(185)))
+                EditorApplication.ExecuteMenuItem("Tools/Performance/GPU Resident Drawer Helper");
+            if (GUILayout.Button(new GUIContent("Instancing Check", "Open Tools › Optimise › Instancing Check: find objects with GPU Instancing that are marked Batching Static."), GUILayout.Width(130)))
+                EditorApplication.ExecuteMenuItem("Tools/Optimise/Instancing Check");
+        }
+        GUILayout.Space(4);
         GUILayout.Label(new GUIContent("This is an estimate. For exact numbers, make a Development Build (Tools › Utils › Build VR App), run it on the PC and take a snapshot with Window › Analysis › Memory Profiler.", EditorGUIUtility.IconContent("console.infoicon").image), m_Help);
         EditorGUILayout.EndScrollView();
     }

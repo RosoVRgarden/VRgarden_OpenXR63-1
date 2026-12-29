@@ -8,7 +8,7 @@ using UnityEngine.Playables;
 using UnityEngine.Timeline;
 
 /// <summary>
-/// Tools › Advanced › MetaHuman Import: a copy of Character Creator Import for MetaHumans exported with the
+/// Tools › Experimental › MetaHuman Import: a copy of Character Creator Import for MetaHumans exported with the
 /// GoDNA Human Exporter. Steps 1–2 import the export folder and build it (GoDNAUnity's GdnaCharacterBuilder);
 /// steps 3–4 are the same as in Character Creator Import.
 /// Move where a character's Timeline animation clips start, by Shift+clicking in the Scene view.
@@ -292,7 +292,7 @@ public class MetaHumanImportWindow : EditorWindow
 
     struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
 
-    [MenuItem("Tools/Advanced/MetaHuman Import", false, -999986)]
+    [MenuItem("Tools/Experimental/MetaHuman Import", false, -999966)]
     public static void ShowWindow() => GetWindow<MetaHumanImportWindow>("MetaHuman Import");
 
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).

@@ -34,7 +34,7 @@ public class SoundBrowserWindow : EditorWindow
     readonly Dictionary<string, string> m_Measured = new Dictionary<string, string>();   // path → "−31.2 LUFS · peak −12.0 dB"
     Vector2 m_DragStart;
 
-    [MenuItem("Tools/Audio/Sound Browser", false, -999997)]
+    [MenuItem("Tools/Audio/Sound Browser", false, -999994)]
     static void Open()
     {
         var w = GetWindow<SoundBrowserWindow>("Sound Browser");

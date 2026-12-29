@@ -41,7 +41,7 @@ public class GlobalIlluminationWindow : EditorWindow
 
     static ReceiveGI ModeOf(int i) => i == 0 ? ReceiveGI.Lightmaps : ReceiveGI.LightProbes;
 
-    [MenuItem("Tools/Performance/Global Illumination Cleaner", false, -999990)]
+    [MenuItem("Tools/Optimise/Global Illumination Cleaner", false, -999976)]
     static void Open()
     {
         var w = GetWindow<GlobalIlluminationWindow>("Global Illumination Cleaner");
@@ -183,7 +183,7 @@ public class GlobalIlluminationWindow : EditorWindow
         m_SetTo = GUILayout.Toolbar(m_SetTo, new[] { "Lightmaps", "Light Probes" });
         GUILayout.Space(2);
         GUILayout.Label(new GUIContent(m_SetTo == 0
-            ? "Lightmaps: lit by the baked lightmap texture, the most detailed. The meshes need lightmap UVs (check them with Tools › Material › Lightmap Model Check), then bake the lighting again."
+            ? "Lightmaps: lit by the baked lightmap texture, the most detailed. The meshes need lightmap UVs (check them with Tools › Optimise › Lightmap Model Check), then bake the lighting again."
             : "Light Probes: lit by the nearby light probes, lighter and good for small or detailed objects (plants, chairs, railings). The scene needs a Light Probe Group around these objects; their Light Probes setting is switched on if it was off. Bake the lighting again.",
             EditorGUIUtility.IconContent("console.infoicon").image), m_Help);
         int ticked = m_Prefabs.Count(i => i.tick && i.root != null);

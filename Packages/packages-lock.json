@@ -1,7 +1,7 @@
 {
   "dependencies": {
     "com.coplaydev.unity-mcp": {
-      "version": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main",
+      "version": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#v10.4.0",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -15,7 +15,7 @@
         "com.unity.nuget.newtonsoft-json": "3.0.2",
         "com.unity.test-framework": "1.1.31"
       },
-      "hash": "81542a7e86292b5c4c21b1782c5af23b567f45ce"
+      "hash": "a2918e7255010d5dfa7ce0dfc149f4411635f228"
     },
     "com.soupday.cc3_unity_tools": {
       "version": "file:../CCiC-Unity-Tools-2.2.7",
