@@ -41,7 +41,7 @@ public class GlobalIlluminationWindow : EditorWindow
 
     static ReceiveGI ModeOf(int i) => i == 0 ? ReceiveGI.Lightmaps : ReceiveGI.LightProbes;
 
-    [MenuItem("Tools/Optimise/Global Illumination Cleaner", false, -999976)]
+    [MenuItem("Tools/Optimise/Global Illumination Cleaner", false, -999966)]
     static void Open()
     {
         var w = GetWindow<GlobalIlluminationWindow>("Global Illumination Cleaner");

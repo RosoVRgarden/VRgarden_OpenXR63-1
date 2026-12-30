@@ -47,7 +47,7 @@ public class LODCheckWindow : EditorWindow
     Vector2 m_Scroll;
     GUIStyle m_Dot, m_Value, m_Title, m_SectionTitle, m_LegendText;
 
-    [MenuItem("Tools/Optimise/FBX Analyser", false, -999990)]
+    [MenuItem("Tools/Optimise/FBX Analyser", false, -999980)]
     static void Open()
     {
         var w = GetWindow<LODCheckWindow>("FBX Analyser");

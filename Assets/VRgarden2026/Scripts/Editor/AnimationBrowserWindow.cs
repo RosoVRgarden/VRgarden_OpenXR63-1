@@ -9,7 +9,7 @@ using UnityEngine;
 /// Scans a folder for Animator Controllers (and loose animation clips), or lists its clips by subfolder,
 /// lets you search them by name,
 /// and drag clips onto a Timeline Animation track. Timeline only accepts animation clips:
-/// dragging a controller drops all of its clips. With the Timeline Clip Offset Tool open, dropped clips
+/// dragging a controller drops all of its clips. With the Character Offset Tool open, dropped clips
 /// get its offset automatically.
 /// </summary>
 public class AnimationBrowserWindow : EditorWindow

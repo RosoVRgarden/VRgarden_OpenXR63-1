@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -63,6 +64,8 @@ public class ReadmeEditor : Editor
     static Readme SelectReadme()
     {
         var ids = AssetDatabase.FindAssets("Readme t:Readme");
+        // Other guides (e.g. Optimise Read Me) are Readme assets too: the project's own is Assets/Readme.asset.
+        if (ids.Length > 1) ids = ids.Where(id => AssetDatabase.GUIDToAssetPath(id) == "Assets/Readme.asset").DefaultIfEmpty(ids[0]).Take(1).ToArray();
         if (ids.Length == 1)
         {
             var readmeObject = AssetDatabase.LoadMainAssetAtPath(AssetDatabase.GUIDToAssetPath(ids[0]));
@@ -249,6 +252,11 @@ public class ReadmeEditor : Editor
     // A link to a scene (a path ending in .unity) opens that scene; anything else opens in the browser.
     static void OpenLink(string url)
     {
+        if (!string.IsNullOrEmpty(url) && url.StartsWith("menu:"))   // opens a tool, e.g. menu:Tools/Optimise/FBX Analyser
+        {
+            EditorApplication.ExecuteMenuItem(url.Substring(5));
+            return;
+        }
         if (!string.IsNullOrEmpty(url) && url.EndsWith(".unity"))
         {
             if (UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())

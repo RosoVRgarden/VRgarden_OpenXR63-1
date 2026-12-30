@@ -36,8 +36,8 @@ public class TimelineOffsetEditor : EditorWindow
 
     struct ClipRef { public AnimationTrack track; public TimelineClip clip; public AnimationPlayableAsset asset; }
 
-    [MenuItem("Tools/Animation/Timeline Clip Offset Tool", false, -999994)]
-    public static void ShowWindow() => GetWindow<TimelineOffsetEditor>("Clip Offset Tool");
+    [MenuItem("Tools/Animation/Character Offset Tool", false, -999994)]
+    public static void ShowWindow() => GetWindow<TimelineOffsetEditor>("Character Offset Tool");
 
     // Hook into the Scene view whenever the window exists (also after recompiling or restarting Unity).
     void OnEnable()
@@ -125,7 +125,7 @@ public class TimelineOffsetEditor : EditorWindow
 
     void OnGUI()
     {
-        VRgardenStyles.Banner("Clip Transform Offset", "Place where a character's Timeline clips start.");
+        VRgardenStyles.Banner("Character Offset Tool", "Place where a character's Timeline clips start.");
         m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
         VRgardenStyles.BeginSection("Character", "The character and the Timeline that animates it.");
         using (new EditorGUILayout.HorizontalScope())
@@ -336,7 +336,7 @@ public class TimelineOffsetEditor : EditorWindow
         var targets = CharacterClips().Where(c => m_ApplyToAllClips || c.clip == m_SelectedClip).ToList();
         if (targets.Count == 0)
         {
-            Debug.LogWarning("Clip Offset Tool: no clip selected.");
+            Debug.LogWarning("Character Offset Tool: no clip selected.");
             return;
         }
 
@@ -371,9 +371,9 @@ public class TimelineOffsetEditor : EditorWindow
         SceneView.RepaintAll();
 
         Debug.Log(what == null
-            ? $"Clip Offset Tool: moved {targets.Count} clip(s) of {m_Character.name} to {worldPosition}"
-            : what == "new clip" ? $"Clip Offset Tool: placed new clip '{targets[0].clip.displayName}' at {worldPosition}"
-            : $"Clip Offset Tool: moved '{what}' to {worldPosition}");
+            ? $"Character Offset Tool: moved {targets.Count} clip(s) of {m_Character.name} to {worldPosition}"
+            : what == "new clip" ? $"Character Offset Tool: placed new clip '{targets[0].clip.displayName}' at {worldPosition}"
+            : $"Character Offset Tool: moved '{what}' to {worldPosition}");
     }
 
     // ========================================================= helpers

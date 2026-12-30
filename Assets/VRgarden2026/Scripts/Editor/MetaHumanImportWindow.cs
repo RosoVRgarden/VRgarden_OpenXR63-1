@@ -627,7 +627,7 @@ public class MetaHumanImportWindow : EditorWindow
         var targets = CharacterClips().Where(c => m_ApplyToAllClips || c.clip == m_SelectedClip).ToList();
         if (targets.Count == 0)
         {
-            Debug.LogWarning("Clip Offset Tool: no clip selected.");
+            Debug.LogWarning("Character Offset Tool: no clip selected.");
             return;
         }
 
@@ -662,9 +662,9 @@ public class MetaHumanImportWindow : EditorWindow
         SceneView.RepaintAll();
 
         Debug.Log(what == null
-            ? $"Clip Offset Tool: moved {targets.Count} clip(s) of {m_Character.name} to {worldPosition}"
-            : what == "new clip" ? $"Clip Offset Tool: placed new clip '{targets[0].clip.displayName}' at {worldPosition}"
-            : $"Clip Offset Tool: moved '{what}' to {worldPosition}");
+            ? $"Character Offset Tool: moved {targets.Count} clip(s) of {m_Character.name} to {worldPosition}"
+            : what == "new clip" ? $"Character Offset Tool: placed new clip '{targets[0].clip.displayName}' at {worldPosition}"
+            : $"Character Offset Tool: moved '{what}' to {worldPosition}");
     }
 
     // ========================================================= helpers

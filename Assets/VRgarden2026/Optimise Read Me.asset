@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcf7219bab7fe46a1ad266029b2fee19, type: 3}
+  m_Name: Optimise Read Me
+  m_EditorClassIdentifier: Assembly-CSharp::Readme
+  icon: {fileID: 2800000, guid: 727a75301c3d24613a3ebcec4a24c2c8, type: 3}
+  title: Optimise
+  sections:
+  - heading: Optimise your scene
+    text: Use these tools when the scene is slow or crashes in the headset. Measure
+      first, fix, then measure again.
+    linkText: 
+    url: 
+  - heading: 
+    text: 
+    linkText: VRgarden Wiki
+    url: https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Optimisation
+  - heading: Measure
+    text: 
+    linkText: CPU Budget Estimator
+    url: menu:Tools/Performance/CPU Budget Estimator
+  - heading: 
+    text: 
+    linkText: GPU Memory Budget Estimator
+    url: menu:Tools/Performance/GPU Memory Budget Estimator
+  - heading: FBX Analyser
+    text: 'Finds the heaviest models: triangles, LODs and batches.'
+    linkText: Open FBX Analyser
+    url: menu:Tools/Optimise/FBX Analyser
+  - heading: Collider Cleanup
+    text: Removes or replaces the Mesh Colliders of big models. They slow down physics
+      and loading.
+    linkText: Open Collider Cleanup
+    url: menu:Tools/Optimise/Collider Cleanup
+  - heading: Instancing Check
+    text: Finds objects such as plants that use GPU Instancing but are marked Batching
+      Static, and fixes them.
+    linkText: Open Instancing Check
+    url: menu:Tools/Optimise/Instancing Check
+  - heading: GPU Resident Drawer Helper
+    text: Lets the graphics card draw many copies of the same objects at once, to
+      free the processor. Back up first, then measure again.
+    linkText: Open GPU Resident Drawer Helper
+    url: menu:Tools/Performance/GPU Resident Drawer Helper
+  - heading: Lightmap Model Check
+    text: 'Checks models before baking: lightmap UVs, scale and materials.'
+    linkText: Open Lightmap Model Check
+    url: menu:Tools/Optimise/Lightmap Model Check
+  - heading: Global Illumination Cleaner
+    text: Sets models to receive lightmaps or light probes, and cleans up light probes.
+    linkText: Open Global Illumination Cleaner
+    url: menu:Tools/Optimise/Global Illumination Cleaner
+  - heading: Texel Density Checker
+    text: Shows whether textures are too big or too small for the size of the objects.
+    linkText: Open Texel Density Checker
+    url: menu:Tools/Optimise/Texel Density Checker
+  - heading: Lightmap Troubleshooting
+    text: 
+    linkText: VRgarden Wiki
+    url: https://github.com/RosoVRgarden/VRgarden-tutorials/wiki/Troubleshooting
+  loadedLayout: 1

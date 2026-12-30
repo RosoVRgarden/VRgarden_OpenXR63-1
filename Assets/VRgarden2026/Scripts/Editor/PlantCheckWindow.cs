@@ -21,7 +21,7 @@ public class PlantCheckWindow : EditorWindow
     Vector2 m_Page;
     GUIStyle m_Help, m_Dot, m_Name, m_Select;
 
-    [MenuItem("Tools/Optimise/Instancing Check", false, -999988)]
+    [MenuItem("Tools/Optimise/Instancing Check", false, -999978)]
     static void Open()
     {
         var w = GetWindow<PlantCheckWindow>("Instancing Check");

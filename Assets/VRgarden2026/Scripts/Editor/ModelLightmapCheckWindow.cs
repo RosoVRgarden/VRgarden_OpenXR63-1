@@ -60,7 +60,7 @@ public class ModelLightmapCheckWindow : EditorWindow
     Vector2 m_Scroll;
     GUIStyle m_Dot, m_Value, m_Title, m_LegendText;
 
-    [MenuItem("Tools/Optimise/Lightmap Model Check", false, -999977)]
+    [MenuItem("Tools/Optimise/Lightmap Model Check", false, -999967)]
     static void Open()
     {
         var w = GetWindow<ModelLightmapCheckWindow>("Lightmap Model Check");

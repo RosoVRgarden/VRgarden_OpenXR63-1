@@ -20,7 +20,7 @@ namespace TexelDensity.Editor
         MessageType m_MessageType = MessageType.Info;
         GUIStyle m_Section, m_Big;
 
-        [MenuItem("Tools/Optimise/Texel Density Checker", false, -999975)]
+        [MenuItem("Tools/Optimise/Texel Density Checker", false, -999965)]
         public static void Open()
         {
             var w = GetWindow<TexelDensityWindow>("Texel Density");
