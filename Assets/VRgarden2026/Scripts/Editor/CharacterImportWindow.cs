@@ -238,6 +238,7 @@ public class CharacterImportWindow : EditorWindow
         Animator animator = go.GetComponent<Animator>();                 // (not '??': Unity's missing objects aren't C# null)
         if (animator == null) animator = go.GetComponentInChildren<Animator>();
         if (animator == null) animator = Undo.AddComponent<Animator>(go);
+        CullWhenUnseen(animator);
         var track = timeline.GetOutputTracks().OfType<AnimationTrack>().FirstOrDefault(t => !t.isSubTrack && t.name == go.name);
         if (track == null) track = timeline.GetOutputTracks().OfType<AnimationTrack>().FirstOrDefault(t => !t.isSubTrack);
         if (track == null) { track = timeline.CreateTrack<AnimationTrack>(null, go.name); EditorUtility.SetDirty(timeline); AssetDatabase.SaveAssets(); }
@@ -379,6 +380,80 @@ public class CharacterImportWindow : EditorWindow
         SceneView.RepaintAll();
     }
 
+    // ================================================================= character checks
+
+    GameObject m_Checked;                               // the character the checks below were made for
+    bool m_NoLod;
+    readonly List<Texture> m_BigTextures = new List<Texture>();
+
+    /// <summary>Characters stop computing their bones when no camera sees them (Animator › Culling Mode: Cull Update Transforms).</summary>
+    static void CullWhenUnseen(Animator animator)
+    {
+        if (animator == null || animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms) return;
+        Undo.RecordObject(animator, "Cull Update Transforms");
+        animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(animator);
+        if (animator.gameObject.scene.IsValid()) UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(animator.gameObject.scene);
+    }
+
+    /// <summary>Once per character: set its Animator's culling mode, look for LODs and for textures over 2048, then show warnings.</summary>
+    void CheckCharacter()
+    {
+        if (m_Character == null) return;
+        if (m_Checked != m_Character)
+        {
+            m_Checked = m_Character;
+            if (!EditorUtility.IsPersistent(m_Character))
+                foreach (var a in m_Character.GetComponentsInChildren<Animator>(true)) CullWhenUnseen(a);
+            m_NoLod = m_Character.GetComponentInChildren<LODGroup>(true) == null;
+            m_BigTextures.Clear();
+            foreach (var r in m_Character.GetComponentsInChildren<Renderer>(true))
+                foreach (var mat in r.sharedMaterials)
+                    if (mat != null)
+                        foreach (var n in mat.GetTexturePropertyNames())
+                        {
+                            var t = mat.GetTexture(n);
+                            if (t != null && (t.width > 2048 || t.height > 2048) && !m_BigTextures.Contains(t)) m_BigTextures.Add(t);
+                        }
+        }
+        if (m_NoLod)
+            EditorGUILayout.HelpBox("'" + m_Character.name + "' has no LOD: it is drawn with all its triangles, even far away. Characters are heavy in VR: export it from Character Creator with LODs, or keep few characters in the scene.", MessageType.Warning);
+        if (m_BigTextures.Count > 0)
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.HelpBox(m_BigTextures.Count + " texture" + (m_BigTextures.Count == 1 ? " is" : "s are") + " over 2048 × 2048 (biggest " + m_BigTextures.Max(t => Mathf.Max(t.width, t.height)) + "). They fill the graphics card's memory: set Max Size to 2048 or lower in their import settings.", MessageType.Warning);
+                if (GUILayout.Button(new GUIContent("Select", "Select these textures in the Project window."), GUILayout.Width(55), GUILayout.Height(38)))
+                    Selection.objects = m_BigTextures.Where(t => t != null).Cast<Object>().ToArray();
+            }
+        DrawAppearSetting();
+    }
+
+    /// <summary>Per character: hidden until the Player comes close (AppearWhenPlayerNear on the character).</summary>
+    void DrawAppearSetting()
+    {
+        if (m_Character == null || EditorUtility.IsPersistent(m_Character)) return;
+        var near = m_Character.GetComponent<AppearWhenPlayerNear>();
+        GUILayout.Space(4);
+        bool want = EditorGUILayout.ToggleLeft(new GUIContent("Appear when the Player is near",
+            "The character is hidden until the object tagged Player (the XR Origin) comes closer than the distance below. Its Timeline keeps playing. Set per character."), near != null);
+        if (want && near == null) near = Undo.AddComponent<AppearWhenPlayerNear>(m_Character);
+        else if (!want && near != null) { Undo.DestroyObjectImmediate(near); near = null; }
+        if (near == null) return;
+        EditorGUI.BeginChangeCheck();
+        float d = EditorGUILayout.Slider(new GUIContent("   Distance (m)", "The character appears when the player is closer than this. Select the character to see the circle in the Scene view."), near.distance, 1f, 30f);
+        bool hide = EditorGUILayout.Toggle(new GUIContent("   Hide again when far", "Hide the character again when the player walks away."), near.hideWhenFar);
+        bool fade = EditorGUILayout.Toggle(new GUIContent("   Fade in", "Fade the character in when it appears. Untick it if the character looks wrong while fading: it then appears at once."), near.fadeIn);
+        if (near.fadeMaterial == null) near.fadeMaterial = AppearWhenPlayerNear.FindOrCreateFadeMaterial();
+        if (EditorGUI.EndChangeCheck())
+        {
+            Undo.RecordObject(near, "Appear distance");
+            near.distance = d;
+            near.hideWhenFar = hide;
+            near.fadeIn = fade;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(near);
+        }
+    }
+
     // ================================================================= window
 
     void OnGUI()
@@ -407,6 +482,7 @@ public class CharacterImportWindow : EditorWindow
             m_Director = FindDirector();
         }
         if (m_Director == null && m_Timeline != null) m_Director = FindDirector();
+        CheckCharacter();
 
         if (m_OtherTimelines != null && m_OtherTimelines.Count > 0 && m_Timeline != null)
         {
