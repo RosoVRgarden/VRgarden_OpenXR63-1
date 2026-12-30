@@ -76,6 +76,18 @@ public class ExportNewVersionWindow : EditorWindow
         m_AddScenePrefabs = EditorGUILayout.ToggleLeft(new GUIContent("Add scene objects as prefabs: " + (objs.Count == 0 ? "none found" : string.Join(", ", objs.Select(o => o.name).ToArray())),
             "The XR Origin, boat, water, Scene Status and Lighting Check of the open scene are saved as prefabs in '" + k_PrefabFolder + "', added to the package, then the folder is moved to the Trash. The scene itself is not changed."), m_AddScenePrefabs);
         VRgardenStyles.EndSection();
+
+        // ---- Tools: every VRgarden tool, whatever its date
+        var toolFolders = ToolFolders();
+        VRgardenStyles.BeginSection("Tools", "Every VRgarden tool, to put them in another project. Remove older copies of the tools from that project first, or Unity finds each tool twice.");
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            GUILayout.Label(new GUIContent("All the VRgarden tools: " + string.Join(", ", toolFolders.Select(f => Path.GetFileName(f)).ToArray()) + " (" + ToolFiles(toolFolders).Count + " files).",
+                string.Join("\n", toolFolders.ToArray())), EditorStyles.wordWrappedLabel);
+            using (new EditorGUI.DisabledScope(toolFolders.Count == 0))
+                if (GUILayout.Button(new GUIContent("Export tools…", "Export all the tools as one .unitypackage, whatever their date. Doesn't change the date of the last export."), GUILayout.Width(110))) ExportTools(toolFolders);
+        }
+        VRgardenStyles.EndSection();
         GUILayout.Space(4);
 
         int count = m_Entries.Count(e => e.include);
@@ -153,6 +165,28 @@ public class ExportNewVersionWindow : EditorWindow
         if (AssetDatabase.IsValidFolder(k_PrefabFolder)) AssetDatabase.MoveAssetToTrash(k_PrefabFolder);   // only needed inside the package
         EditorPrefs.SetString(k_LastExportKey, DateTime.Now.ToString("yyyy-MM-dd"));
         m_Message = "Exported " + paths.Count + " assets to " + file + ". Next time, changes since today are listed.";
+        EditorUtility.RevealInFinder(file);
+    }
+
+    /// <summary>The folders holding the VRgarden tools: Scripts (runtime and Editor), Texel Density Checker and GoDNAUnity (used by MetaHuman Import), next to this script.</summary>
+    List<string> ToolFolders()
+    {
+        // This script is in <VRgarden folder>/Scripts/Editor.
+        string self = AssetDatabase.GetAssetPath(MonoScript.FromScriptableObject(this));
+        string root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(self))).Replace('\\', '/');
+        return new[] { "Scripts", "TexelDensityChecker", "GoDNAUnity" }.Select(n => root + "/" + n).Where(AssetDatabase.IsValidFolder).ToList();
+    }
+
+    static List<string> ToolFiles(List<string> folders) =>
+        folders.Count == 0 ? new List<string>() : AssetDatabase.FindAssets("", folders.ToArray()).Select(AssetDatabase.GUIDToAssetPath).Where(p => !AssetDatabase.IsValidFolder(p)).Distinct().ToList();
+
+    void ExportTools(List<string> folders)
+    {
+        string file = EditorUtility.SaveFilePanel("Export VRgarden tools", Path.GetDirectoryName(Application.dataPath), "VRgarden_Tools_" + DateTime.Now.ToString("yyyy-MM-dd") + ".unitypackage", "unitypackage");
+        if (string.IsNullOrEmpty(file)) return;
+        var files = ToolFiles(folders);
+        AssetDatabase.ExportPackage(files.ToArray(), file, ExportPackageOptions.Default);
+        m_Message = "Exported " + files.Count + " tool files to " + file + ".";
         EditorUtility.RevealInFinder(file);
     }
 
