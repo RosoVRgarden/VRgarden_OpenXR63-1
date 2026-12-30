@@ -19,6 +19,7 @@ Assets/Characters/
 Assets/VRgarden2026/AnimationShowroom/
 Assets/VRgarden2026/AnimationShowroom.meta
 ProjectSettings/ProjectSettings.asset
+Assets/TextMesh Pro/
 
 # VRgarden Scripts
 Assets/VRgarden2026/Scripts/Editor/GpuResidentDrawerWindow.cs
